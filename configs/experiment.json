@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "step1_check": {"seed": 2026, "samples_per_prior": 50000},
   "times": [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1],
   "priors": {
@@ -12,7 +12,13 @@
     ]
   },
   "target": [
-    {"weight": 0.5, "mean": [0, -2], "variance": [0.25, 0.25]},
-    {"weight": 0.5, "mean": [0, 2], "variance": [0.25, 0.25]}
-  ]
+    {"weight": 0.5, "mean": [-1.6, -1.2], "variance": [0.10, 0.25]},
+    {"weight": 0.5, "mean": [1.6, 1.2], "variance": [0.40, 0.25]}
+  ],
+  "reference_targets": {
+    "vertical": [
+      {"weight": 0.5, "mean": [0, -2], "variance": [0.25, 0.25]},
+      {"weight": 0.5, "mean": [0, 2], "variance": [0.25, 0.25]}
+    ]
+  }
 }
