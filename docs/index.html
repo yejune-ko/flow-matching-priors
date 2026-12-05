@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Do Priors Shape Flow Matching?</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.6 Inter, system-ui, sans-serif; color: #152e38; background: #f7f8f4; }
+  body { max-width: 820px; margin: 6vh auto; padding: 0 1.25rem; }
+  h1 { font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1.15; margin-bottom: .6rem; }
+  section { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 1rem; }
+  figure { margin: 1rem 0; background: white; border: 1px solid #bbccc6; padding: 1rem; }
+  canvas { display: block; width: 100%; }
+  input { vertical-align: middle; width: min(46vw, 260px); accent-color: #177665; }
+  figcaption { font-weight: 650; }
+</style>
+<main>
+  <h1>How Do Priors Shape Flow Matching?</h1>
+  <p>두 출발 분포가 같은 두 봉우리로 이동합니다. 시간을 바꿔 어느 구간에서 성분들이 겹치는지 비교해 보세요.</p>
+  <label>시간 <i>t</i> <input id="time" type="range" min="0" max="0" value="0" disabled> <output id="value" for="time">…</output></label>
+  <section aria-label="Prior별 성분 분포">
+    <figure><figcaption>Gaussian prior</figcaption><canvas id="gaussian" width="400" height="400" aria-label="Gaussian prior의 시간별 성분 타원"></canvas></figure>
+    <figure><figcaption>2-mode GMM prior</figcaption><canvas id="gmm" width="400" height="400" aria-label="GMM prior의 시간별 성분 타원"></canvas></figure>
+  </section>
+  <p>타원 하나는 출발·도착 성분 한 쌍을 나타냅니다. 중심은 보간된 평균이고, 가로·세로 반지름은 각 좌표의 표준편차입니다. 두 그림의 축 범위는 모두 −3에서 3입니다.</p>
+</main>
+<script src="./paths.js"></script>
+</html>
