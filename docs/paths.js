@@ -45,4 +45,4 @@ async function main() {
   slider.disabled = false;
 }
 
-main().catch(() => { value.textContent = "분포 데이터를 불러올 수 없습니다."; });
+main().catch(() => { value.textContent = "분포 데이터 로드 실패"; });

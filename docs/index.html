@@ -15,13 +15,13 @@
 </style>
 <main>
   <h1>How Do Priors Shape Flow Matching?</h1>
-  <p>두 출발 분포가 왼쪽 아래와 오른쪽 위의 같은 두 봉우리로 이동합니다. 시간을 바꿔 성분들이 어디에서 겹치는지, 도착할 때 어느 쪽이 가로로 더 넓은지 비교해 보세요.</p>
+  <p>두 prior의 도착 분포는 같다. 도착 성분은 대각선에 놓이며 오른쪽 위 성분의 가로 폭이 더 넓다. 시간 슬라이더는 두 그림의 보간 시점을 함께 바꾼다.</p>
   <label>시간 <i>t</i> <input id="time" type="range" min="0" max="0" value="0" disabled> <output id="value" for="time">…</output></label>
   <section aria-label="Prior별 성분 분포">
     <figure><figcaption>Gaussian prior</figcaption><canvas id="gaussian" width="400" height="400" aria-label="Gaussian prior의 시간별 성분 타원"></canvas></figure>
     <figure><figcaption>2-mode GMM prior</figcaption><canvas id="gmm" width="400" height="400" aria-label="GMM prior의 시간별 성분 타원"></canvas></figure>
   </section>
-  <p>타원 하나는 출발·도착 성분 한 쌍을 나타냅니다. 중심은 보간된 평균이고, 가로·세로 반지름은 각 좌표의 표준편차입니다. 두 그림의 축 범위는 모두 −3에서 3입니다.</p>
+  <p>각 타원은 출발·도착 성분 한 쌍의 보간 분포를 나타낸다. 중심은 보간된 평균이며, 가로·세로 반지름은 각 좌표의 표준편차다. 두 그림의 축 범위는 모두 −3에서 3이다.</p>
 </main>
 <script src="./paths.js"></script>
 </html>
