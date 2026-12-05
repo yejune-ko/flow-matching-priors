@@ -2,7 +2,11 @@
 
 2차원 Gaussian prior와 2-mode GMM prior에서 독립적으로 뽑은 출발점과 도착점을 선형 보간합니다. 첫 예제는 시간에 따라 성분들이 어디에 분포하는지 보여 줍니다.
 
-[Colab 노트북 열기](https://colab.research.google.com/github/yejune-ko/flow-matching-priors/blob/main/notebooks/start.ipynb)
+**1단계 · 실험조건 확정** · [CPU Colab 노트북 열기](https://colab.research.google.com/github/yejune-ko/flow-matching-priors/blob/main/notebooks/01_experiment_setup.ipynb)
+
+각 prior에서 출발점 X₀, 공통 target에서 도착점 X₁을 독립적으로 뽑습니다. 매 표본의 시간 t도 독립적으로 [0, 1]에서 균일 추출합니다. 모델 입력은 세 수 (Xₜ의 두 좌표, t)이고 학습 정답은 두 수 U = X₁ − X₀입니다. 여기서 Xₜ = (1−t)X₀ + tX₁입니다.
+
+노트북은 혼합분포의 평균과 전체 공분산을 수식으로 계산하고, seed 2026으로 prior당 50,000쌍을 생성해 표본과 비교합니다. 이 수는 1단계 점검용이며 학습 배치 크기와 독립적입니다. 각 성분의 `variance`는 두 좌표의 분산입니다. 설정의 `times`는 홈페이지에 표시할 시점입니다.
 
 ## 실행
 
@@ -13,7 +17,7 @@ python src/export_paths.py
 python -m http.server 8000 --directory docs
 ```
 
-브라우저에서 http://localhost:8000 을 연 뒤 시간 슬라이더로 두 prior를 비교합니다. Colab에서는 위 노트북을 열고 셀을 실행하면 같은 웹 데이터를 생성합니다.
+브라우저에서 http://localhost:8000 을 연 뒤 시간 슬라이더로 두 prior를 비교합니다. [웹 데이터 생성용 Colab 예제](https://colab.research.google.com/github/yejune-ko/flow-matching-priors/blob/main/notebooks/start.ipynb)에서도 같은 데이터를 생성할 수 있습니다.
 
 ## 실험 설정
 
