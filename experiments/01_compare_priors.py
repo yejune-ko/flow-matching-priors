@@ -1,6 +1,6 @@
 """로컬 CPU에서 두 prior의 endpoint 표본을 생성한다.
 
-results 브랜치의 data/prior_comparison/에 전체 표본(samples.npz)과
+data/prior_comparison/에 전체 표본(samples.npz)과
 산점도에 사용할 400쌍(setup.json)을 보관한다.
 """
 
@@ -63,7 +63,7 @@ def main(output=DATA_DIR / "prior_comparison"):
             "x1": x1[:N_DISPLAY].astype(float).round(6).tolist(),
         }
 
-    # 노트북은 전체 endpoint 쌍을 읽고, 웹은 같은 쌍 중 400개의 위치를 시간에 따라 보간한다.
+    # 03은 전체 endpoint 쌍을 읽고, 산점도에는 같은 쌍 중 400개를 사용한다.
     output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output / "samples.npz", **training_samples)
     setup = {
