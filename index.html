@@ -51,7 +51,7 @@
     </section>
     <div class="section-wash">
       <section class="experiment container" id="field" aria-labelledby="field-title">
-        <div class="section-heading"><h2 id="field-title">국소 속도 분산</h2><div class="section-description"><p>위치를 선택해 두 prior의 분산과 속도 구성을 비교한다.</p></div></div>
+        <div class="section-heading"><h2 id="field-title">속도의 방향과 분산</h2><div class="section-description"><p>선택한 위치에서 GMM의 네 component pair가 만드는 속도 벡터를 비교한다. 각 벡터에 posterior를 곱해 더하면 그 위치의 marginal velocity가 된다.</p></div></div>
         <div class="experiment-toolbar"><div class="time-control" data-time-control="field"></div><span class="sync-note">시간은 세 실험에 공통 적용</span></div>
         <div id="scene-field"></div>
         <details class="method-details formula-details"><summary>속도와 분산의 정의</summary><div class="formula-strip"><span class="math-line"><i>v</i><sup>∗</sup>(x, t) = 𝔼[<i>U</i> | <i>X</i><sub>t</sub> = x]</span><span class="math-line"><i>V</i>(x, t) = 𝔼[‖<i>U</i> − <i>v</i><sup>∗</sup>‖² | <i>X</i><sub>t</sub> = x]</span><span class="formula-note"><i>U</i> = <i>X</i><sub>1</sub> − <i>X</i><sub>0</sub></span></div><p>전체 분산 = 성분 조합 내부의 분산 + 성분 조합 평균 사이의 분산</p></details>

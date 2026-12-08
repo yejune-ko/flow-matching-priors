@@ -131,18 +131,22 @@ def export_grid(output_dir):
         write_json(output_dir / frame_path, frame)
         frame_paths.append(frame_path)
 
-    # 같은 시각의 두 위치에서 ΔV의 부호가 바뀐다. 좌표는 격자 인덱스로 전달한다.
-    examples = [
-        {"time_index": int(np.abs(times - 0.30).argmin()),
-         "ix": int(np.abs(axis - x).argmin()), "iy": int(np.abs(axis + 0.625).argmin())}
-        for x in (-1.25, -0.375)
-    ]
+    def selection(t, x, y):
+        return {"time_index": int(np.abs(times - t).argmin()),
+                "ix": int(np.abs(axis - x).argmin()), "iy": int(np.abs(axis - y).argmin())}
+
+    # 같은 시각에 네 방향이 모두 기여하는 위치와 한 pair가 우세한 위치를 비교한다.
+    opposition_examples = {"opposed": selection(0.60, 0.0, -0.125),
+                           "dominant": selection(0.60, -1.375, -0.375)}
+    # ΔV의 부호를 비교하는 두 지점은 같은 시각과 높이에 둔다.
+    examples = [selection(0.60, x, -0.125) for x in (0.875, -0.125)]
     write_json(output_dir / "index.json", {
         "producer": "experiments/02_inspect_local_variance.py",
         "axis": axis.tolist(), "times": times.tolist(), "frames": frame_paths,
         "pair_order": {prior: pair_order(prior) for prior in PRIORS},
         "target_entropy_unit": "nats",
-        "examples": examples, "delta_limit": float(np.quantile(np.concatenate(supported_deltas), 0.99)),
+        "opposition_examples": opposition_examples, "examples": examples,
+        "delta_limit": float(np.quantile(np.concatenate(supported_deltas), 0.99)),
     })
 
 

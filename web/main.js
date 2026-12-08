@@ -7,7 +7,7 @@ import { createModelScene } from "./model-scene.js";
 const byId = id => document.getElementById(id);
 const colors = { gaussian: COLORS.gaussian, gmm: COLORS.gmm };
 const state = {
-  timeIndex: 6, time: .3, point: { ix: 29, iy: 27 }, setup: null,
+  timeIndex: 0, time: 0, point: null, setup: null,
   localIndex: null, modelIndex: null, fieldFrame: null, errorFrame: null,
   loading: true, error: null,
 };
@@ -21,8 +21,8 @@ for (const host of timeControls) {
   const section = host.dataset.timeControl;
   host.innerHTML = `<button class="play-button" type="button" aria-label="${sectionNames[section]} 시간 재생" disabled><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M5 3 12.5 8 5 13z" fill="currentColor"/><path class="pause-icon" d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2.5"/></svg></button>
     <label class="time-label" for="time-${section}">시간 <i>t</i></label>
-    <output for="time-${section}">0.30</output>
-    <div class="range-wrap"><span aria-hidden="true">0</span><input id="time-${section}" type="range" min="0" max="20" step="1" value="6" aria-label="${sectionNames[section]} 시간" aria-valuetext="0.30" disabled><span aria-hidden="true">1</span></div>
+    <output for="time-${section}">—</output>
+    <div class="range-wrap"><span aria-hidden="true">0</span><input id="time-${section}" type="range" min="0" max="20" step="1" value="0" aria-label="${sectionNames[section]} 시간" disabled><span aria-hidden="true">1</span></div>
     <div class="time-jumps" aria-label="시간 바로가기"><button type="button" data-time="0" aria-pressed="false" disabled>0</button><button type="button" data-time="0.5" aria-pressed="false" disabled>.5</button><button type="button" data-time="1" aria-pressed="false" disabled>1</button></div>`;
   host.querySelector("input").addEventListener("input", e => setTime(Number(e.target.value)));
   host.querySelector(".play-button").addEventListener("click", () => {
@@ -162,12 +162,13 @@ function fillList(host, rows, className) {
 }
 function showSettings() {
   const { setup, modelIndex: model } = state;
-  const coordinates = values => values.map(v => "(" + v.join(", ") + ")").join(" · ");
-  const covariances = values => values.map(v => "[" + v.map(row => "[" + row.join(", ") + "]").join(", ") + "]").join(" · ");
+  const coordinates = values => values.map(v => "(" + v.map(n => Number(n.toFixed(3))).join(", ") + ")").join(" · ");
+  const covariances = values => values.map(v => "[" + v.map(row => "[" + row.map(n => Number(n.toFixed(4))).join(", ") + "]").join(", ") + "]").join(" · ");
+  const weights = values => values.map(w => Number((100 * w).toFixed(2)) + "%").join(", ");
   fillList(byId("settings-data"), [
     ["Gaussian prior", "μ = " + coordinates(setup.priors.gaussian.means) + " · Σ = I"],
-    ["GMM prior", "중심 " + coordinates(setup.priors.gmm.means) + " · 각 성분 Σ = diag(0.36, 1) · 가중치 " + setup.priors.gmm.weights.join(", ")],
-    ["Target GMM", "중심 " + coordinates(setup.target.means) + " · 성분별 Σ = " + covariances(setup.target.covariances) + " · 가중치 " + setup.target.weights.join(", ")],
+    ["GMM prior", "중심 " + coordinates(setup.priors.gmm.means) + " · 성분별 Σ = " + covariances(setup.priors.gmm.covariances) + " · 가중치 " + weights(setup.priors.gmm.weights)],
+    ["Target GMM", "중심 " + coordinates(setup.target.means) + " · 성분별 Σ = " + covariances(setup.target.covariances) + " · 가중치 " + weights(setup.target.weights)],
   ], "setup-list");
   const note = document.createElement("p"); note.className = "setup-footnote";
   note.textContent = `prior별 endpoint ${setup.pairs_per_prior.toLocaleString()}쌍 · seed ${setup.seed} · X₀와 X₁은 독립. 평균·공분산의 일치는 분포 파라미터를 기준으로 한다.`;
@@ -216,12 +217,13 @@ async function init() {
     ]);
     if (["axis", "times"].some(key => JSON.stringify(localIndex[key]) !== JSON.stringify(modelIndex[key]))) throw new Error("격자가 일치하지 않습니다.");
     Object.assign(state, { setup, localIndex, modelIndex });
-    state.point = { ix: localIndex.examples[1].ix, iy: localIndex.examples[1].iy };
+    const example = localIndex.opposition_examples?.opposed ?? localIndex.examples[1];
+    state.point = { ix: example.ix, iy: example.iy };
     for (const host of timeControls) {
       host.querySelector("input").max = localIndex.times.length - 1;
       host.querySelectorAll("input,button").forEach(el => { el.disabled = false; });
     }
-    showSettings(); drawHero(byId("hero-flow"), setup); setTime(state.timeIndex); updateReading();
+    showSettings(); drawHero(byId("hero-flow"), setup); setTime(example.time_index); updateReading();
     if (document.fonts?.ready) document.fonts.ready.then(() => { drawHero(byId("hero-flow"), setup); redraw(); });
   } catch { showError("실험 데이터를 불러오지 못했습니다.", init); }
 }

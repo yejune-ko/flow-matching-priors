@@ -9,7 +9,7 @@ export function drawHero(canvas, setup) {
   canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
   const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
   const cols = [.16, .5, .84].map(x => x * width), rows = [.285, .715].map(y => y * height);
-  const scale = Math.min(width * .043, height * .064);
+  let scale = Math.min(width * .043, height * .064);
   const point = (samples, i, t, col, row) => {
     const a = samples.x0[i], b = samples.x1[i];
     return [col + (a[0] * (1 - t) + b[0] * t) * scale, row - (a[1] * (1 - t) + b[1] * t) * scale];
@@ -22,7 +22,19 @@ export function drawHero(canvas, setup) {
   for (const y of rows) { ctx.beginPath(); ctx.moveTo(5, y); ctx.lineTo(width - 5, y); ctx.stroke(); }
   ctx.setLineDash([]);
   if (setup) {
-    ["gaussian", "gmm"].forEach((prior, row) => {
+    const priors = ["gaussian", "gmm"];
+    // 양 끝 표본에 맞춘 공통 축척을 사용하면 선형 보간한 중간 표본도 화면에 들어간다.
+    for (const [row, prior] of priors.entries()) {
+      const samples = setup.samples[prior];
+      for (const [column, points] of [[0, samples.x0], [2, samples.x1]]) {
+        for (const [x, y] of points) {
+          const roomX = x < 0 ? cols[column] - 4 : width - cols[column] - 4;
+          const roomY = y < 0 ? height - rows[row] - 24 : rows[row] - 5;
+          scale = Math.min(scale, roomX / Math.abs(x), roomY / Math.abs(y));
+        }
+      }
+    }
+    priors.forEach((prior, row) => {
       const samples = setup.samples[prior], color = COLORS[prior];
       // A small subset of straight endpoint connections keeps the distributions legible.
       ctx.strokeStyle = color; ctx.globalAlpha = .10; ctx.lineWidth = .7;
