@@ -1,0 +1,98 @@
+{
+  "dataset_id": "01_experiment_setup/v2",
+  "producer": {
+    "repository": "yejune-ko/flow-matching-priors",
+    "notebook": "notebooks/01_experiment_setup.ipynb",
+    "git_tag": "step01-v2",
+    "url": "https://github.com/yejune-ko/flow-matching-priors/blob/step01-v2/notebooks/01_experiment_setup.ipynb"
+  },
+  "parameters": {
+    "seed": 2026,
+    "samples_per_prior": 50000,
+    "priors": {
+      "gaussian": [
+        {
+          "weight": 1.0,
+          "mean": [
+            0,
+            0
+          ],
+          "variance": [
+            1,
+            1
+          ]
+        }
+      ],
+      "gmm": [
+        {
+          "weight": 0.5,
+          "mean": [
+            -0.8,
+            0
+          ],
+          "variance": [
+            0.36,
+            1
+          ]
+        },
+        {
+          "weight": 0.5,
+          "mean": [
+            0.8,
+            0
+          ],
+          "variance": [
+            0.36,
+            1
+          ]
+        }
+      ]
+    },
+    "target": [
+      {
+        "weight": 0.5,
+        "mean": [
+          -1.6,
+          -1.2
+        ],
+        "variance": [
+          0.1,
+          0.25
+        ]
+      },
+      {
+        "weight": 0.5,
+        "mean": [
+          1.6,
+          1.2
+        ],
+        "variance": [
+          0.4,
+          0.25
+        ]
+      }
+    ]
+  },
+  "environment": {
+    "runtime": "Google Colab",
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "matplotlib": "3.10.0",
+    "rng": "PCG64",
+    "spawn_order": [
+      "gaussian",
+      "gmm"
+    ]
+  },
+  "artifacts": {
+    "samples.npz": {
+      "sha256": "4d415edc3bc3e248ad2b02346521c76d2f53d2992d1aaf59c6f092ae40da37d2"
+    },
+    "checks.json": {
+      "sha256": "98735e530a764bc3423f325dfdb4c9628a6c31aa3e59fe97a8ab886f32ba2717"
+    },
+    "scatter.png": {
+      "sha256": "7e640671d2162c6b4540c61f1ee979ed9468c6a27e9c885d66a70c48f0960a89"
+    }
+  }
+}
