@@ -2,15 +2,15 @@
 
 평균과 공분산이 같은 두 prior에서 같은 target으로 이동할 때, 출발 분포의 모양은 중간 속도장의 불확실성을 어떻게 바꾸며, 그 변화는 Flow Matching 모델의 예측 오차와 어떤 관계를 갖는가?
 
-[웹 시연](https://yejune-ko.github.io/flow-matching-priors/) · [MLP 노트북을 Colab에서 열기](https://colab.research.google.com/github/yejune-ko/flow-matching-priors/blob/main/experiments/compare_learned_errors.ipynb)
+[웹 시연](https://yejune-ko.github.io/flow-matching-priors/) · [MLP 노트북을 Colab에서 열기](https://colab.research.google.com/github/yejune-ko/flow-matching-priors/blob/main/experiments/03_compare_learned_errors.ipynb)
 
 ## 세 장면과 실험 코드
 
 | 장면 | 코드와 실행 환경 | 생성 경로 |
 |---|---|---|
-| 한 시간 슬라이더로 Gaussian과 GMM의 산점도를 비교한다. | [compare_priors.py](experiments/compare_priors.py) · 로컬 CPU | `data/prior_comparison/` |
-| 분산 차이 지도에서 점을 선택하고 component pair의 posterior와 velocity를 확인한다. | [inspect_local_variance.py](experiments/inspect_local_variance.py) · 로컬 CPU | `data/local_variance/` |
-| 같은 점에서 CFM과 oracle baseline의 오차를 열고 held-out 표본과 비교한다. | [compare_learned_errors.ipynb](experiments/compare_learned_errors.ipynb) · Colab GPU 권장 | `data/learned_errors/` |
+| 한 시간 슬라이더로 Gaussian과 GMM의 산점도를 비교한다. | [01_compare_priors.py](experiments/01_compare_priors.py) · 로컬 CPU | `data/prior_comparison/` |
+| 분산 차이 지도에서 점을 선택하고 component pair의 posterior와 velocity를 확인한다. | [02_inspect_local_variance.py](experiments/02_inspect_local_variance.py) · 로컬 CPU | `data/local_variance/` |
+| 같은 점에서 CFM과 oracle baseline의 오차를 열고 held-out 표본과 비교한다. | [03_compare_learned_errors.ipynb](experiments/03_compare_learned_errors.ipynb) · Colab GPU 권장 | `data/learned_errors/` |
 
 ### 1. Prior 비교
 
@@ -36,8 +36,8 @@ Python 3와 NumPy를 사용한다. 저장소 루트에서 아래 명령으로 �
 
 ```sh
 python -m pip install numpy
-python experiments/compare_priors.py
-python experiments/inspect_local_variance.py
+python experiments/01_compare_priors.py
+python experiments/02_inspect_local_variance.py
 python -m http.server 8000 --bind 127.0.0.1
 ```
 

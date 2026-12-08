@@ -229,7 +229,7 @@ async function start() {
   try {
     modelIndex = await readJSON(modelPath + "index.json", true);
     if (!modelIndex) {
-      $("ml-status").textContent = "MLP 결과 게시 대기 중. Colab에서 compare_learned_errors.ipynb를 실행해 결과를 게시하면 error map과 시간별 통계가 표시된다.";
+      $("ml-status").textContent = "MLP 결과 게시 대기 중. Colab에서 03_compare_learned_errors.ipynb를 실행해 결과를 게시하면 error map과 시간별 통계가 표시된다.";
       return;
     }
     if (["axis", "times"].some(key => modelIndex[key].length !== localIndex[key].length ||

@@ -63,7 +63,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output / "samples.npz", **training_samples)
     setup = {
-        "producer": "experiments/compare_priors.py",
+        "producer": "experiments/01_compare_priors.py",
         "seed": SEED,
         "pairs_per_prior": N_PAIRS,
         "priors": PRIORS,

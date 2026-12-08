@@ -2,14 +2,15 @@
 
 import argparse
 import json
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
 
-if __package__:
-    from .compare_priors import DATA_DIR, PRIORS, TARGET
-else:
-    from compare_priors import DATA_DIR, PRIORS, TARGET
+# 번호로 시작하는 모듈 이름은 문자열로 불러온다.
+setup_module = f"{__package__}.01_compare_priors" if __package__ else "01_compare_priors"
+setup = import_module(setup_module)
+DATA_DIR, PRIORS, TARGET = setup.DATA_DIR, setup.PRIORS, setup.TARGET
 
 
 def pair_order(prior):
@@ -125,7 +126,7 @@ def export_grid(output_dir):
         for x in (-1.25, -0.375)
     ]
     write_json(output_dir / "index.json", {
-        "producer": "experiments/inspect_local_variance.py",
+        "producer": "experiments/02_inspect_local_variance.py",
         "axis": axis.tolist(), "times": times.tolist(), "frames": frame_paths,
         "pair_order": {prior: pair_order(prior) for prior in PRIORS},
         "examples": examples, "delta_limit": float(np.quantile(np.concatenate(supported_deltas), 0.99)),
