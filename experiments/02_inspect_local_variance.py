@@ -68,6 +68,13 @@ def exact_field(x, t, prior):
     weights = relative / normalizer
     density = np.exp((log_peak + np.log(normalizer))[:, 0])
 
+    # 같은 target에 연결된 source들의 posterior를 합산해 target entropy를 구한다.
+    pair_grid = weights.reshape(len(x), len(source["weights"]), len(TARGET["weights"]))
+    target_posterior = pair_grid.sum(axis=1)
+    log_posterior = np.zeros_like(target_posterior)
+    np.log(target_posterior, out=log_posterior, where=target_posterior > 0)
+    target_entropy = np.maximum(0.0, -(target_posterior * log_posterior).sum(axis=1))
+
     correction = whitened_cross.swapaxes(-2, -1) @ whitened_offset
     pair_velocity = end - start + correction[..., 0]
     velocity = (weights[..., None] * pair_velocity).sum(axis=1)
@@ -81,6 +88,7 @@ def exact_field(x, t, prior):
     return {
         "density": density, "velocity": velocity, "variance": within + between,
         "within": within, "between": between, "weights": weights, "pair_velocity": pair_velocity,
+        "target_entropy": target_entropy,
     }
 
 
@@ -133,6 +141,7 @@ def export_grid(output_dir):
         "producer": "experiments/02_inspect_local_variance.py",
         "axis": axis.tolist(), "times": times.tolist(), "frames": frame_paths,
         "pair_order": {prior: pair_order(prior) for prior in PRIORS},
+        "target_entropy_unit": "nats",
         "examples": examples, "delta_limit": float(np.quantile(np.concatenate(supported_deltas), 0.99)),
     })
 

@@ -1,8 +1,8 @@
 """두 prior에서 CFM과 oracle baseline의 velocity 예측 오차를 비교한다.
 
 01과 02를 실행한 후 python experiments/03_compare_learned_errors.py를 실행한다.
-입력은 data/prior_comparison/과 data/local_variance/이다. 학습 가중치와
-21개 시점의 error map, held-out 통계를 data/learned_errors/에 저장한다.
+입력은 data/prior_comparison/과 data/local_variance/이다. 학습 가중치, epoch별
+held-out 오차, 21개 시점의 error map과 held-out 통계를 data/learned_errors/에 저장한다.
 필요한 패키지는 NumPy, SciPy, PyTorch이다.
 """
 
@@ -59,15 +59,17 @@ def load_pairs(samples, prior, device):
     if x0.shape != x1.shape or x0.shape != (len(t), 2) or split < TRAIN_SIZE:
         raise ValueError(f"{prior}의 표본 크기가 학습·평가 분할과 맞지 않는다.")
 
-    u = x1[:split] - x0[:split]
-    xt = x0[:split] + t[:split, None] * u
-    exact_velocity = exact_field(xt, t[:split], prior)["velocity"]
+    u = x1 - x0
+    xt = x0 + t[:, None] * u
+    exact_velocity = exact_field(xt, t, prior)["velocity"]
     train = {
-        "inputs": features(xt, t[:split], device),
-        "cfm": torch.as_tensor(u, device=device, dtype=torch.float32),
-        "oracle": torch.as_tensor(exact_velocity, device=device, dtype=torch.float32),
+        "inputs": features(xt[:split], t[:split], device),
+        "cfm": torch.as_tensor(u[:split], device=device, dtype=torch.float32),
+        "oracle": torch.as_tensor(exact_velocity[:split], device=device, dtype=torch.float32),
     }
-    return train, (x0[split:], x1[split:])
+    # Epoch별 평가는 표본마다 01에서 추출한 t를 고정하고 같은 exact velocity를 사용한다.
+    validation = features(xt[split:], t[split:], device), exact_velocity[split:]
+    return train, validation, (x0[split:], x1[split:])
 
 
 def make_mlp():
@@ -79,7 +81,15 @@ def make_mlp():
     )
 
 
-def train_pair(data, prior, seed, device):
+def record_heldout_error(models, validation, history):
+    inputs, truth = validation
+    for name, model in models.items():
+        model.eval()
+        history[name].append(float(squared_errors(model, inputs, truth).mean()))
+        model.train()
+
+
+def train_pair(data, validation, prior, seed, device):
     # CFM과 oracle이 같은 표본, 초기 가중치, minibatch 순서를 사용한다.
     rng = np.random.default_rng(seed)
     subset = rng.choice(len(data["inputs"]), TRAIN_SIZE, replace=False)
@@ -88,6 +98,8 @@ def train_pair(data, prior, seed, device):
     models = {name: copy.deepcopy(initial).to(device) for name in OBJECTIVES}
     optimizers = {name: torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
                   for name, model in models.items()}
+    history = {name: [] for name in OBJECTIVES}
+    record_heldout_error(models, validation, history)
     for epoch in range(1, EPOCHS + 1):
         order = torch.as_tensor(rng.permutation(subset), device=device)
         for ids in order.split(BATCH_SIZE):
@@ -98,9 +110,10 @@ def train_pair(data, prior, seed, device):
                 loss = (model(x) - data[name][ids]).square().sum(dim=1).mean()
                 loss.backward()
                 optimizer.step()
+        record_heldout_error(models, validation, history)
         if epoch % 8 == 0 or epoch == EPOCHS:
             print(f"{prior} · seed {seed} · {epoch}/{EPOCHS} epochs", flush=True)
-    return {name: model.eval() for name, model in models.items()}
+    return {name: model.eval() for name, model in models.items()}, history
 
 
 @torch.inference_mode()
@@ -142,7 +155,7 @@ def heldout_summary(variance, errors, time):
     return row
 
 
-def write_results(output, trained, heldout, axis, times, device):
+def write_results(output, trained, history, heldout, axis, times, device):
     (output / "frames").mkdir(parents=True)
     states = {}
     for prior, runs in trained.items():
@@ -156,6 +169,7 @@ def write_results(output, trained, heldout, axis, times, device):
     grid_points = np.column_stack((xx.ravel(), yy.ravel()))
     n_grid = len(grid_points)
     metrics = {prior: {name: [] for name in OBJECTIVES} for prior in trained}
+    heldout_mean_variance = {prior: [] for prior in trained}
     frame_paths, supported_errors = [], []
     for ti, time in enumerate(times):
         frame = {"time": float(time), "errors": {}}
@@ -166,6 +180,8 @@ def write_results(output, trained, heldout, axis, times, device):
             inputs = features(positions, time, device)
             density = field["density"][:n_grid]
             supported = density >= 0.01 * density.max()
+            heldout_variance = field["variance"][n_grid:]
+            heldout_mean_variance[prior].append(float(heldout_variance.mean()))
             frame["errors"][prior] = {}
             for name in OBJECTIVES:
                 errors = np.stack([squared_errors(trained[prior][seed][name], inputs, field["velocity"])
@@ -175,7 +191,7 @@ def write_results(output, trained, heldout, axis, times, device):
                 grid_mean = errors[:, :n_grid].mean(axis=0)
                 frame["errors"][prior][name] = [float(f"{v:.7g}") for v in grid_mean]
                 supported_errors.append(grid_mean[supported])
-                metrics[prior][name].append(heldout_summary(field["variance"][n_grid:], errors[:, n_grid:], time))
+                metrics[prior][name].append(heldout_summary(heldout_variance, errors[:, n_grid:], time))
 
         # 02와 같은 행 우선 순서를 사용한다. 격자점 번호는 iy * len(axis) + ix이다.
         frame_path = f"frames/{ti:02d}.json.gz"
@@ -188,6 +204,13 @@ def write_results(output, trained, heldout, axis, times, device):
         "inputs": ["prior_comparison/setup.json", "prior_comparison/samples.npz", "local_variance/index.json"],
         "axis": axis.tolist(), "times": times.tolist(), "seeds": list(SEEDS),
         "frames": frame_paths, "metrics": metrics, "models": "models.pt",
+        "heldout_mean_variance": heldout_mean_variance,
+        "training_history": {
+            "epochs": list(range(EPOCHS + 1)),
+            "metric": "mean squared Euclidean error against exact velocity",
+            "evaluation_times": "fixed sample times from 01",
+            "mean_error": history,
+        },
         "holdout_size": HOLDOUT_SIZE, "train_size": TRAIN_SIZE, "epochs": EPOCHS,
         "batch_size": BATCH_SIZE, "learning_rate": LEARNING_RATE,
         "color_max": float(np.quantile(np.concatenate(supported_errors), 0.99)),
@@ -216,11 +239,13 @@ def run(data_dir=DATA_DIR, device_name="auto"):
         torch.set_num_threads(min(4, torch.get_num_threads()))
     print(f"학습 장치 {device} · 모델 {len(setup.PRIORS) * len(OBJECTIVES) * len(SEEDS)}개 · 모델당 {EPOCHS} epochs")
 
-    trained, heldout = {}, {}
+    trained, history, heldout = {}, {}, {}
     with np.load(prior_dir / "samples.npz", allow_pickle=False) as samples:
         for prior in setup.PRIORS:
-            data, heldout[prior] = load_pairs(samples, prior, device)
-            trained[prior] = {seed: train_pair(data, prior, seed, device) for seed in SEEDS}
+            data, validation, heldout[prior] = load_pairs(samples, prior, device)
+            trained[prior], history[prior] = {}, {}
+            for seed in SEEDS:
+                trained[prior][seed], history[prior][seed] = train_pair(data, validation, prior, seed, device)
 
     # data의 권한을 상속한 폴더에서 평가를 끝낸 뒤 기존 결과를 교체한다.
     destination = data_dir / "learned_errors"
@@ -228,7 +253,7 @@ def run(data_dir=DATA_DIR, device_name="auto"):
     workspace.mkdir()
     staged, previous = workspace / "new", workspace / "previous"
     try:
-        write_results(staged, trained, heldout, axis, times, device)
+        write_results(staged, trained, history, heldout, axis, times, device)
         if destination.exists():
             destination.rename(previous)
         staged.rename(destination)
