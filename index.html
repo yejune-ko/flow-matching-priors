@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6fa">
+  <title>Flow Matching Lab · 두 prior의 속도장 비교</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%234e479b'/%3E%3Cpath d='M6 29Q14 34 20 20T34 9M6 21Q14 26 20 14T34 5M6 35Q15 36 22 25T34 17' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./web/styles.css">
+  <script type="module" src="./web/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">본문으로 이동</a>
+  <header class="top"><div class="top-inner">
+    <a class="brand" href="#explore" aria-label="Flow Matching Lab 홈">
+      <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#514898"/><g stroke="white" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M6 27Q14 32 20 20T34 10"/><path d="M6 20Q13 25 19 14T34 6"/><path d="M6 33Q16 37 23 25T34 18"/></g></svg>
+      <span>Flow Matching Lab</span>
+    </a>
+    <nav aria-label="실험 화면">
+      <a href="#explore" data-route="explore" aria-current="page">속도장 탐색</a>
+      <a href="#setup" data-route="setup">실험 설정</a>
+      <a href="#results" data-route="results">검증 결과</a>
+    </nav>
+    <a class="repo" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+  </div></header>
+  <main id="workspace" tabindex="-1">
+    <div id="load-status" role="status">Colab의 표본과 속도장 데이터를 불러오는 중…</div>
+    <noscript>대화형 그래프를 보려면 JavaScript를 켜야 한다.</noscript>
+    <section id="explore" class="page" aria-labelledby="explore-title">
+      <div class="heading"><div><h1 id="explore-title">두 prior의 속도장 비교</h1>
+        <p>같은 target으로 향하는 Gaussian과 GMM의 속도·불확실성을 같은 시간과 위치에서 비교한다.</p></div>
+        <div class="grid-spec" aria-label="실험 격자"><span>공간 격자 <b id="grid-size">—</b></span><span>시점 <b id="time-count">—</b></span></div>
+      </div>
+      <div class="explorer-layout">
+        <aside class="controls panel" aria-label="속도장 제어">
+          <fieldset><legend>시간 <i>t</i></legend>
+            <div class="time-line"><output id="time-label" for="time">0.50</output>
+              <div class="time-actions">
+                <button id="previous" title="이전 시점" aria-label="이전 시점">‹</button>
+                <button id="play" title="시간 재생" aria-label="시간 재생" aria-pressed="false">▶</button>
+                <button id="next" title="다음 시점" aria-label="다음 시점">›</button>
+              </div>
+            </div>
+            <input id="time" type="range" min="0" max="20" value="10" step="1" aria-label="공통 시간">
+            <div class="endpoints"><span>0 · 출발</span><span>1 · 도착</span></div>
+          </fieldset>
+          <fieldset class="metric-options"><legend>색상 지표</legend>
+            <label><input type="radio" name="metric" value="density" checked><span>확률 밀도</span></label>
+            <label><input type="radio" name="metric" value="variance"><span>전체 속도 분산</span></label>
+            <label><input type="radio" name="metric" value="between"><span>성분 쌍 사이 분산</span></label>
+            <label><input type="radio" name="metric" value="within"><span>성분 쌍 내부 분산</span></label>
+            <label><input type="radio" name="metric" value="entropy"><span>Target 엔트로피</span></label>
+          </fieldset>
+          <label class="switch-row"><span>평균 속도 화살표</span><input type="checkbox" id="arrows" checked></label>
+        </aside>
+        <div class="plots">
+          <div class="maps" id="map-pair"></div>
+          <div class="legend-panel panel" aria-label="두 prior와 모든 시점의 공통 색 범위">
+            <div><strong id="metric-title">확률 밀도</strong><p id="metric-description"></p></div>
+            <div class="color-key"><span class="scale-label">공통 색 범위</span><div class="gradient" id="color-gradient"></div><div class="endpoints"><span>0</span><span id="legend-max">—</span></div></div>
+          </div>
+        </div>
+      </div>
+      <section class="selection" aria-labelledby="selection-title">
+        <div class="subheading"><div><h2 id="selection-title">선택한 위치의 속도</h2>
+          <p>지도에서 점을 선택하면 두 prior의 성분 쌍별 속도와 사후확률이 함께 바뀐다.</p></div><output id="coordinates" class="coordinate"></output></div>
+        <div class="examples"><strong>비교 지점</strong>
+          <button type="button" data-example="center">원점</button>
+          <button type="button" data-example="upper">오른쪽 위 군집</button>
+          <button type="button" data-example="left">왼쪽 바깥</button>
+          <button type="button" data-example="inner">왼쪽 안쪽</button>
+        </div>
+        <div class="details" id="pair-detail"></div>
+        <p class="vector-note">색 화살표의 방향과 길이는 성분 쌍의 평균 속도, 진하기는 사후확률을 나타낸다. 검정 화살표는 사후확률로 가중한 평균이다. Target 1은 왼쪽 아래, 2는 오른쪽 위 성분이다.</p>
+      </section>
+    </section>
+    <section id="setup" class="page" hidden aria-label="실험 설정"></section>
+    <section id="results" class="page" hidden aria-label="검증 결과"></section>
+  </main>
+  <footer><div><span>Flow Matching Lab</span><a href="https://github.com/yejune-ko/flow-matching-priors/tree/main/notebooks">Colab 노트북 소스 ↗</a></div></footer>
+</body>
+</html>
