@@ -1,7 +1,5 @@
-const TEAL = "#3957ed";
-const TERRA = "#ed765e";
-const INK = "#171c2c";
-const PAPER = "#fafbfe";
+import { COLORS } from "./theme.js";
+const { gaussian: GRAPHITE, gmm: OLIVE, ink: INK, paper: PAPER } = COLORS;
 const MONO = '"SFMono-Regular", Consolas, monospace';
 const contoursByField = new WeakMap();
 const rastersByField = new WeakMap();
@@ -61,26 +59,26 @@ function axisLayer(p, grid = false, names = ["x", "y"]) {
   const { ctx, left, top, right, bottom, side, min, max, x, y } = p;
   const count = side < 145 ? 2 : 4;
   ctx.save();
-  ctx.fillStyle = "#697080";
+  ctx.fillStyle = "#6b6e63";
   for (let k = 0; k <= count; k++) {
     const value = min + k * (max - min) / count;
     if (grid && k && k < count) {
-      ctx.strokeStyle = Math.abs(value) < 1e-10 ? "#b9c2d6" : "#e9ecf3";
+      ctx.strokeStyle = Math.abs(value) < 1e-10 ? "#c2c5b9" : "#e8eae1";
       ctx.lineWidth = Math.abs(value) < 1e-10 ? .9 : .65;
       ctx.setLineDash(Math.abs(value) < 1e-10 ? [3, 3] : []);
       line(ctx, x(value), top, x(value), bottom);
       line(ctx, left, y(value), right, y(value));
     }
     ctx.setLineDash([]);
-    ctx.strokeStyle = "#b6bfd2"; ctx.lineWidth = .75;
+    ctx.strokeStyle = "#bfc3b4"; ctx.lineWidth = .75;
     line(ctx, x(value), bottom, x(value), bottom + 3);
     line(ctx, left - 3, y(value), left, y(value));
     ctx.textAlign = "center"; ctx.fillText(numberText(value), x(value), bottom + 12);
     ctx.textAlign = "right"; ctx.fillText(numberText(value), left - 6, y(value));
   }
-  ctx.strokeStyle = "#d8dfed"; ctx.lineWidth = .8;
+  ctx.strokeStyle = "#dcded4"; ctx.lineWidth = .8;
   ctx.strokeRect(left, top, side, side);
-  ctx.font = `italic 11px Georgia, serif`; ctx.fillStyle = "#697080";
+  ctx.font = `italic 11px Georgia, serif`; ctx.fillStyle = "#6b6e63";
   ctx.textAlign = "left"; ctx.fillText(names[0], right + 6, bottom + 1);
   ctx.textAlign = "left"; ctx.fillText(names[1], left + 2, top - 7);
   ctx.restore();
@@ -158,7 +156,7 @@ function drawContour(p, n, spec, halo = false) {
   ctx.restore();
 }
 
-export function scatter(canvas, axis, samples, t, color = TEAL, options = {}) {
+export function scatter(canvas, axis, samples, t, color = GRAPHITE, options = {}) {
   const p = plane(canvas, axis[0], axis.at(-1));
   if (!p) return;
   const { ctx, side, x, y } = p;
@@ -197,7 +195,7 @@ function raster(values, n, limit, diverging, color) {
   if (byPalette.has(key)) return byPalette.get(key);
   const surface = document.createElement("canvas"); surface.width = surface.height = n;
   const ctx = surface.getContext("2d"), image = ctx.createImageData(n, n);
-  const light = rgb(PAPER), negative = rgb(TEAL), positive = rgb(diverging ? TERRA : color);
+  const light = rgb(PAPER), negative = rgb(GRAPHITE), positive = rgb(diverging ? OLIVE : color);
   for (let iy = 0; iy < n; iy++) {
     for (let ix = 0; ix < n; ix++) {
       const v = values[iy * n + ix], offset = 4 * ((n - 1 - iy) * n + ix);
@@ -226,15 +224,15 @@ function cursor(p, x, y) {
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, 4.4, 0, 2 * Math.PI);
   ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.4; ctx.stroke();
-  ctx.strokeStyle = "#171c2c"; ctx.lineWidth = 1.8; ctx.stroke();
-  ctx.fillStyle = "#171c2c"; ctx.beginPath(); ctx.arc(x, y, 1.25, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#25261f"; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = "#25261f"; ctx.beginPath(); ctx.arc(x, y, 1.25, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
 export function heatmap(canvas, axis, values, options = {}) {
   const p = plane(canvas, axis[0], axis.at(-1));
   if (!p) return;
-  const { limit = 1, diverging = false, color = TEAL, contours = [], vectors, point } = options;
+  const { limit = 1, diverging = false, color = GRAPHITE, contours = [], vectors, point } = options;
   const n = axis.length, ctx = p.ctx;
   ctx.save(); clipPlane(p);
   const map = raster(values, n, limit, diverging, color);
@@ -263,7 +261,7 @@ export function hitPoint(canvas, event, n) {
   return { ix: Math.round((x - p.left) / p.side * (n - 1)), iy: Math.round((p.bottom - y) / p.side * (n - 1)) };
 }
 
-export function pairVectors(canvas, pairs, { mean, limit = 1, color = TEAL } = {}) {
+export function pairVectors(canvas, pairs, { mean, limit = 1, color = GRAPHITE } = {}) {
   const bound = niceTop(limit > 0 ? 1.04 * limit : 1);
   const p = plane(canvas, -bound, bound);
   if (!p) return;
@@ -311,10 +309,10 @@ export function lineChart(canvas, options) {
   const right = width - 13, top = yLabel ? 27 : 12, bottom = height - (xLabel ? 36 : 23);
   const x = v => left + (right - left) * (v - xMin) / (xMax - xMin || 1);
   const y = v => bottom - (bottom - top) * (v - yMin) / (yMax - yMin || 1);
-  ctx.save(); ctx.fillStyle = "#697080";
+  ctx.save(); ctx.fillStyle = "#6b6e63";
   for (let i = 0; i <= 4; i++) {
     const v = yMin + (yMax - yMin) * i / 4;
-    ctx.strokeStyle = "#e5e9f2"; ctx.lineWidth = .75;
+    ctx.strokeStyle = "#e3e6da"; ctx.lineWidth = .75;
     line(ctx, left, y(v), right, y(v));
     ctx.textAlign = "right"; ctx.fillText(formatY(v), left - 6, y(v));
     const t = xMin + (xMax - xMin) * i / 4;
@@ -323,15 +321,15 @@ export function lineChart(canvas, options) {
   if (yLabel) { ctx.textAlign = "left"; ctx.fillText(yLabel, left, 10); }
   if (xLabel) { ctx.textAlign = "right"; ctx.fillText(xLabel, right, height - 5); }
   if (Number.isFinite(reference)) {
-    ctx.strokeStyle = "#7a849b"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+    ctx.strokeStyle = "#818577"; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
     line(ctx, left, y(reference), right, y(reference)); ctx.setLineDash([]);
   }
   if (Number.isFinite(selected) && selected >= xMin && selected <= xMax) {
-    ctx.strokeStyle = "#8d98b2"; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = "#939888"; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
     line(ctx, x(selected), top, x(selected), bottom); ctx.setLineDash([]);
   }
   for (const row of series) {
-    ctx.beginPath(); ctx.strokeStyle = row.color || TEAL; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.strokeStyle = row.color || GRAPHITE; ctx.lineWidth = 2.2;
     ctx.setLineDash(row.dashed ? [5, 3] : []);
     let connected = false;
     row.values.forEach((v, i) => {
@@ -342,7 +340,7 @@ export function lineChart(canvas, options) {
     ctx.stroke(); ctx.setLineDash([]);
     const i = xs.findIndex(t => Math.abs(t - selected) < 1e-7);
     if (i >= 0 && Number.isFinite(row.values[i])) {
-      ctx.fillStyle = row.color || TEAL; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.3;
+      ctx.fillStyle = row.color || GRAPHITE; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.3;
       ctx.beginPath(); ctx.arc(x(xs[i]), y(row.values[i]), 3.6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
     }
   }

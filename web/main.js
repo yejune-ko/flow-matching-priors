@@ -1,10 +1,11 @@
+import { COLORS } from "./theme.js";
 import { drawHero } from "./hero.js";
 import { scatter } from "./plots.js";
 import { createFieldScene } from "./field-scene.js";
 import { createModelScene } from "./model-scene.js";
 
 const byId = id => document.getElementById(id);
-const colors = { gaussian: "#3957ed", gmm: "#ed765e" };
+const colors = { gaussian: COLORS.gaussian, gmm: COLORS.gmm };
 const state = {
   timeIndex: 6, time: .3, point: { ix: 29, iy: 27 }, setup: null,
   localIndex: null, modelIndex: null, fieldFrame: null, errorFrame: null,
@@ -15,7 +16,7 @@ const frames = new Map();
 
 // Each experiment has its own reachable controls, with one shared time/selection.
 const timeControls = [...document.querySelectorAll("[data-time-control]")];
-const sectionNames = { priors: "분포의 변화", field: "속도의 불확실성", model: "학습의 오차" };
+const sectionNames = { priors: "분포", field: "속도 분산", model: "학습 오차" };
 for (const host of timeControls) {
   const section = host.dataset.timeControl;
   host.innerHTML = `<button class="play-button" type="button" aria-label="${sectionNames[section]} 시간 재생" disabled><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M5 3 12.5 8 5 13z" fill="currentColor"/><path class="pause-icon" d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2.5"/></svg></button>
@@ -140,7 +141,7 @@ function openSection(section) {
 }
 const controls = {
   setTime, setPoint, setSelection(i, p) { setPoint(p); setTime(i); },
-  openModel() { openSection("model"); }, invalidate: redraw,
+  openModel() { panels.model.openSpatial(); openSection("model-spatial"); }, invalidate: redraw,
 };
 const panels = {
   field: createFieldScene(byId("scene-field"), controls),
@@ -179,26 +180,8 @@ function showSettings() {
     ["Comparison", "동일 구조 · 초기 가중치 · minibatch 순서"],
     ["Evaluation", `${state.localIndex.times.length}개 시점 · exact velocity에 대한 제곱 오차`],
   ], "method-grid");
-  for (const [id, t] of [["finding-overlap-high", .5], ["finding-overlap-low", .8]]) {
-    const i = model.times.findIndex(value => Math.abs(value - t) < 1e-8);
-    byId(id).textContent = (model.metrics.gmm.cfm[i].top20_overlap * 100).toFixed(1) + "%";
-  }
 }
 
-for (const link of document.querySelectorAll("[data-observation]")) link.addEventListener("click", event => {
-  if (!state.setup) return;
-  event.preventDefault();
-  if (link.dataset.observation === "sign") {
-    byId("scene-field").querySelector('[data-example="1"]').click();
-    openSection("field");
-  } else {
-    byId("scene-model").querySelector('[data-prior="gmm"]').click();
-    const metric = byId("scene-model").querySelector('[data-ui="metric"]');
-    metric.value = "overlap"; metric.dispatchEvent(new Event("change"));
-    setTime(state.localIndex.times.findIndex(t => Math.abs(t - .5) < 1e-8));
-    openSection("model");
-  }
-});
 function showError(message, retry) {
   const box = byId("app-status"), button = document.createElement("button");
   button.className = "button"; button.type = "button"; button.textContent = "다시 시도"; button.onclick = retry;

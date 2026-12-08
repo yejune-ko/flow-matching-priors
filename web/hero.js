@@ -1,3 +1,5 @@
+import { COLORS } from "./theme.js";
+
 // Actual saved endpoint samples, projected into three 2D time slices.
 // Connecting segments depict the same independent linear interpolation as the first experiment.
 export function drawHero(canvas, setup) {
@@ -12,7 +14,7 @@ export function drawHero(canvas, setup) {
     const a = samples.x0[i], b = samples.x1[i];
     return [col + (a[0] * (1 - t) + b[0] * t) * scale, row - (a[1] * (1 - t) + b[1] * t) * scale];
   };
-  ctx.strokeStyle = "#e5e8f0"; ctx.lineWidth = .8;
+  ctx.strokeStyle = COLORS.line; ctx.lineWidth = .8;
   for (const x of cols) {
     ctx.beginPath(); ctx.moveTo(x, 17); ctx.lineTo(x, height - 31); ctx.stroke();
   }
@@ -21,7 +23,7 @@ export function drawHero(canvas, setup) {
   ctx.setLineDash([]);
   if (setup) {
     ["gaussian", "gmm"].forEach((prior, row) => {
-      const samples = setup.samples[prior], color = prior === "gaussian" ? "#3957ed" : "#ed765e";
+      const samples = setup.samples[prior], color = COLORS[prior];
       // A small subset of straight endpoint connections keeps the distributions legible.
       ctx.strokeStyle = color; ctx.globalAlpha = .10; ctx.lineWidth = .7;
       for (let i = 0; i < Math.min(400, samples.x0.length); i += 23) {
@@ -39,5 +41,5 @@ export function drawHero(canvas, setup) {
   }
   ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.font = "11px ui-monospace, Consolas, monospace";
-  ["t = 0", "t = 0.5", "t = 1"].forEach((label, i) => { ctx.fillStyle = "#697080"; ctx.fillText(label, cols[i], height - 12); });
+  ["t = 0", "t = 0.5", "t = 1"].forEach((label, i) => { ctx.fillStyle = COLORS.muted; ctx.fillText(label, cols[i], height - 12); });
 }

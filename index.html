@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f8fb">
-  <meta name="description" content="같은 평균과 공분산, 다른 출발 분포. Gaussian과 GMM prior의 분포 변화, 속도 분산, 학습 오차를 따라가는 Flow Matching 인터랙티브 실험.">
-  <title>Prior / Flow — 같은 통계, 다른 흐름</title>
+  <meta name="theme-color" content="#f5f6f1">
+  <meta name="description" content="Gaussian과 GMM prior에 따른 분포 변화, 국소 속도 분산, 학습 오차를 비교하는 Flow Matching 실험.">
+  <title>Prior / Flow — Flow Matching의 prior 비교</title>
   <link rel="icon" type="image/svg+xml" href="./web/favicon.svg">
   <link rel="stylesheet" href="./web/style.css">
   <link rel="stylesheet" href="./web/field-scene.css">
@@ -16,81 +16,57 @@
   <a class="skip-link" href="#priors">실험으로 이동</a>
   <header class="mast">
     <div class="container mast-inner">
-      <a class="brand" href="#top" aria-label="Prior / Flow 처음으로">
-        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25C14 25 9 7 28 7M4 16C15 16 18 16 28 16M4 7C14 7 9 25 28 25" stroke="currentColor" stroke-width="2.4"/></svg>
-        <span>prior <span class="brand-slash">/</span> flow</span>
-      </a>
-      <nav class="chapter-nav" aria-label="실험 목차">
-        <a href="#priors" data-chapter="priors">분포의 변화</a>
-        <a href="#field" data-chapter="field">속도의 불확실성</a>
-        <a href="#model" data-chapter="model">학습의 오차</a>
-      </nav>
-      <a class="source-link" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noopener noreferrer" aria-label="GitHub 소스 코드, 새 탭">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span>Source</span>
-      </a>
+      <a class="brand" href="#top" aria-label="Prior / Flow 처음으로"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25C14 25 9 7 28 7M4 16C15 16 18 16 28 16M4 7C14 7 9 25 28 25" stroke="currentColor" stroke-width="2.4"/></svg><span>prior <span class="brand-slash">/</span> flow</span></a>
+      <nav class="chapter-nav" aria-label="실험 목차"><a href="#priors" data-chapter="priors">분포</a><a href="#field" data-chapter="field">속도 분산</a><a href="#model" data-chapter="model">학습 오차</a></nav>
+      <a class="source-link" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noopener noreferrer" aria-label="GitHub 소스 코드, 새 탭"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span>GitHub</span></a>
     </div>
     <div class="reading-progress" aria-hidden="true"><span id="reading-progress"></span></div>
   </header>
   <main id="top">
     <section class="hero container" aria-labelledby="page-title">
       <div class="hero-copy">
-        <p class="eyebrow">AN INTERACTIVE STUDY OF FLOW MATCHING</p>
-        <h1 id="page-title" lang="en">Same moments.<br>Different <em>flows.</em></h1>
-        <p class="hero-lead">같은 평균과 공분산.<br>다른 출발 분포.</p>
-        <p class="hero-description">Gaussian과 GMM에서 같은 target으로.<br>출발 분포의 차이를 따라, 분포와 속도, 학습을 살펴본다.</p>
-        <a class="button button-primary" href="#priors">실험 살펴보기</a>
+        <h1 id="page-title" lang="en">Flow Matching.<br><em>Two priors.</em></h1>
+        <p class="hero-lead">Gaussian과 GMM의 비교</p>
+        <p class="hero-description">출발 분포에 따른 속도 분산과 학습 오차.</p>
+        <a class="button button-primary" href="#priors">실험 보기</a>
       </div>
       <figure class="hero-figure">
-        <div class="hero-figure-heading"><span>TWO PRIORS, ONE TARGET</span><span class="hero-figure-detail">2D · independent coupling</span></div>
+        <div class="hero-figure-heading"><span>선형 보간</span><span class="hero-figure-detail">Xₜ = (1 − t)X₀ + tX₁</span></div>
         <canvas id="hero-flow" role="img" aria-label="Gaussian과 GMM 표본을 t=0, 0.5, 1에서 비교한다. 두 prior는 같은 target 표본으로 선형 보간한다."></canvas>
-        <figcaption><span class="legend-item"><i class="series-dot blue"></i>Gaussian</span><span class="legend-item"><i class="series-dot coral"></i>GMM</span><span class="hero-caption-note">실제 endpoint 표본의 선형 보간</span></figcaption>
+        <figcaption><span class="legend-item"><i class="series-dot graphite"></i>Gaussian</span><span class="legend-item"><i class="series-dot olive"></i>GMM</span></figcaption>
       </figure>
-      <div class="study-premise">
-        <span class="premise-label">THE CONTROLLED COMPARISON</span>
-        <span>같은 평균 <b>μ = 0</b></span><span>같은 공분산 <b>Σ = I</b></span><span>같은 <b>target</b></span><span class="premise-difference">달라지는 것은 <b>prior의 형태</b></span>
-      </div>
+      <div class="study-premise"><span class="premise-label">비교 조건</span><span>같은 평균 <b>μ = 0</b></span><span>같은 공분산 <b>Σ = I</b></span><span>같은 <b>target</b></span></div>
     </section>
-    <div class="container"><p class="app-status" role="status" id="app-status">실험 데이터를 불러오는 중…</p></div>
-    <noscript><p class="container no-script">실험을 조작하려면 JavaScript를 켜 주세요. 실험 설계와 결과는 <a href="https://github.com/yejune-ko/flow-matching-priors/blob/main/README.md">프로젝트 설명</a>에서도 읽을 수 있습니다.</p></noscript>
+    <div class="container"><p class="app-status" role="status" id="app-status">데이터를 불러오는 중…</p></div>
+    <noscript><p class="container no-script">실험 조작에는 JavaScript가 필요합니다. <a href="https://github.com/yejune-ko/flow-matching-priors/blob/main/README.md">실험 설명 읽기</a></p></noscript>
     <section class="experiment container" id="priors" aria-labelledby="priors-title">
-      <div class="section-heading">
-        <div><p class="eyebrow">DISTRIBUTION</p><h2 id="priors-title">출발은 다르게,<br>도착은 같게.</h2></div>
-        <div class="section-description"><p>평균과 공분산이 같아도 분포의 모양은 다르다. 시간을 움직여 두 prior가 같은 target으로 보간되는 과정을 비교해 보자.</p><p class="subtle">각 패널의 400개 점은 동일한 도착점 표본을 공유한다.</p></div>
-      </div>
+      <div class="section-heading"><h2 id="priors-title">분포의 변화</h2><div class="section-description"><p>같은 target으로 이동하는 400쌍의 표본.</p></div></div>
       <div class="experiment-toolbar"><div class="time-control" data-time-control="priors"></div><label class="switch-label"><input type="checkbox" id="contours" checked><span class="switch" aria-hidden="true"></span>밀도 등고선</label></div>
       <div class="plot-pair prior-plots">
-        <figure class="plot-panel scatter-panel gaussian"><figcaption class="plot-heading"><strong><i class="series-dot blue"></i>Gaussian prior</strong><span class="plot-tag">𝒩(0, I)</span></figcaption><canvas id="scatter-gaussian" role="img" aria-label="Gaussian prior에서 target으로 이동하는 선형 보간 표본"></canvas><div class="plot-caption"><span>하나의 Gaussian</span><span class="mono">μ = (0, 0)</span></div></figure>
-        <figure class="plot-panel scatter-panel gmm"><figcaption class="plot-heading"><strong><i class="series-dot coral"></i>GMM prior</strong><span class="plot-tag">2 components</span></figcaption><canvas id="scatter-gmm" role="img" aria-label="GMM prior에서 target으로 이동하는 선형 보간 표본"></canvas><div class="plot-caption"><span>두 Gaussian의 혼합</span><span class="mono">μ₁,₂ = (±0.8, 0)</span></div></figure>
+        <figure class="plot-panel scatter-panel gaussian"><figcaption class="plot-heading"><strong><i class="series-dot graphite"></i>Gaussian</strong><span class="plot-tag">𝒩(0, I)</span></figcaption><canvas id="scatter-gaussian" role="img" aria-label="Gaussian prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
+        <figure class="plot-panel scatter-panel gmm"><figcaption class="plot-heading"><strong><i class="series-dot olive"></i>GMM</strong><span class="plot-tag">2 components</span></figcaption><canvas id="scatter-gmm" role="img" aria-label="GMM prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
       </div>
-      <div class="experiment-note"><p class="math-line"><i>X</i><sub>t</sub> = (1 − <i>t</i>) <i>X</i><sub>0</sub> + <i>tX</i><sub>1</sub></p><p>독립적으로 추출한 두 endpoint의 직선 보간이다.<br>학습된 velocity field로 생성한 궤적과는 구분한다.</p></div>
-      <details class="method-details" id="distribution-settings"><summary>어떤 분포를 비교하나요?<span>분포 파라미터</span></summary><div class="distribution-details" id="settings-data"><p>분포 파라미터를 불러오는 중…</p></div></details>
+      <div class="experiment-note"><p class="math-line"><i>X</i><sub>t</sub> = (1 − <i>t</i>) <i>X</i><sub>0</sub> + <i>tX</i><sub>1</sub></p><p>독립 endpoint의 직선 보간 · 두 prior가 같은 target 표본 사용</p></div>
+      <details class="method-details" id="distribution-settings"><summary>분포 파라미터</summary><div class="distribution-details" id="settings-data"></div></details>
     </section>
     <div class="section-wash">
       <section class="experiment container" id="field" aria-labelledby="field-title">
-        <div class="section-heading"><div><p class="eyebrow">LOCAL UNCERTAINTY</p><h2 id="field-title">한 점에서 만나는<br>서로 다른 속도.</h2></div><div class="section-description"><p>같은 위치를 지나더라도 출발점과 도착점은 다를 수 있다. 그 속도들의 평균이 marginal velocity, 평균 주위에 남는 불확실성이 국소 분산이다.</p><p class="subtle">지도의 한 점을 선택하거나 두 예시점을 비교해 보자.</p></div></div>
-        <div class="formula-strip"><span class="math-line"><i>v</i><sup>∗</sup>(x, t) = 𝔼[<i>U</i> | <i>X</i><sub>t</sub> = x]</span><span class="math-line"><i>V</i>(x, t) = 𝔼[‖<i>U</i> − <i>v</i><sup>∗</sup>‖² | <i>X</i><sub>t</sub> = x]</span><span class="formula-note"><i>U</i> = <i>X</i><sub>1</sub> − <i>X</i><sub>0</sub></span></div>
-        <div class="experiment-toolbar"><div class="time-control" data-time-control="field"></div><span class="sync-note">모든 실험의 시간이 함께 바뀝니다</span></div>
+        <div class="section-heading"><h2 id="field-title">국소 속도 분산</h2><div class="section-description"><p>위치를 선택해 두 prior의 분산과 속도 구성을 비교한다.</p></div></div>
+        <div class="experiment-toolbar"><div class="time-control" data-time-control="field"></div><span class="sync-note">시간은 세 실험에 공통 적용</span></div>
         <div id="scene-field"></div>
+        <details class="method-details formula-details"><summary>속도와 분산의 정의</summary><div class="formula-strip"><span class="math-line"><i>v</i><sup>∗</sup>(x, t) = 𝔼[<i>U</i> | <i>X</i><sub>t</sub> = x]</span><span class="math-line"><i>V</i>(x, t) = 𝔼[‖<i>U</i> − <i>v</i><sup>∗</sup>‖² | <i>X</i><sub>t</sub> = x]</span><span class="formula-note"><i>U</i> = <i>X</i><sub>1</sub> − <i>X</i><sub>0</sub></span></div><p>전체 분산 = 성분 조합 내부의 분산 + 성분 조합 평균 사이의 분산</p></details>
       </section>
     </div>
     <section class="experiment container" id="model" aria-labelledby="model-title">
-      <div class="section-heading"><div><p class="eyebrow">LEARNING ERROR</p><h2 id="model-title">불확실성이 크면,<br>학습도 어려울까?</h2></div><div class="section-description"><p>같은 구조의 MLP에 서로 다른 정답을 준다. CFM은 표본 속도 <i>U</i>를, oracle baseline은 정확한 평균 속도 <i>v</i><sup>∗</sup>를 학습한다.</p><p class="subtle">앞에서 선택한 시간과 좌표를 그대로 이어서 비교한다.</p></div></div>
-      <div class="experiment-toolbar"><div class="time-control" data-time-control="model"></div><span class="sync-note">지도의 오차는 세 seed의 평균</span></div>
+      <div class="section-heading"><h2 id="model-title">분산과 학습 오차</h2><div class="section-description"><p>분산이 낮은 표본부터 다섯 구간으로 나눠 오차를 비교한다.</p></div></div>
+      <div class="experiment-toolbar"><div class="time-control" data-time-control="model"></div></div>
       <div id="scene-model"></div>
     </section>
-    <section class="findings-section" id="findings" aria-labelledby="findings-title"><div class="container findings-inner">
-      <div class="findings-heading"><p class="eyebrow">WHAT WE OBSERVE</p><h2 id="findings-title">하나의 숫자로는<br>보이지 않는 차이.</h2><p>prior의 영향은 위치와 시간에 따라 달라진다.<br>분산과 오차의 관계도 함께 달라진다.</p></div>
-      <div class="findings-list">
-        <article><h3>같은 시간에도, 분산 차이의 부호가 바뀐다.</h3><p><span class="mono">t = 0.30</span>에서 두 예시점의 ΔV는 <strong>−0.687</strong>, <strong>+1.738</strong>. 한 prior가 모든 위치에서 더 불확실하지는 않다.</p><a href="#field" class="text-link" data-observation="sign">두 위치 비교하기</a></article>
-        <article><h3>높은 분산과 높은 오차가 항상 겹치지는 않는다.</h3><p>GMM·CFM의 상위 20% overlap은 <span class="mono">t = 0.50</span>에서 <strong id="finding-overlap-high">51.1%</strong>, <span class="mono">t = 0.80</span>에서 <strong id="finding-overlap-low">1.5%</strong>. 독립적인 두 순위의 기준은 20%다.</p><a href="#model" class="text-link" data-observation="overlap">시간에 따른 통계 보기</a></article>
-        <article><h3>Oracle baseline에도 학습 오차는 남는다.</h3><p>정확한 평균 속도를 정답으로 쓰더라도 MLP의 예측은 정답과 다를 수 있다. 이 실험은 학습 조건을 고정하고 그 차이를 측정한다.</p><a href="#method" class="text-link">실험 설계 확인하기</a></article>
-      </div>
-    </div></section>
     <section class="method-section container" id="method" aria-labelledby="method-title">
-      <div class="method-intro"><p class="eyebrow">EXPERIMENT NOTES</p><h2 id="method-title">비교의 조건.</h2><p>두 prior × 두 학습 목표 × 세 seed.<br>저장된 실험 데이터로 모든 차트를 그린다.</p></div>
-      <div class="method-content"><dl class="method-grid" id="training-settings"><div><dt>Network</dt><dd>MLP · 3 → 128 → 128 → 128 → 2</dd></div><div><dt>Evaluation</dt><dd>학습에 쓰지 않은 endpoint pair로 평가</dd></div></dl><p class="method-caveat">이 비교는 지정한 2차원 분포와 학습 조건에 한정된다. 분산과 오차의 상관이 인과관계나 일반적인 prior의 우열을 뜻하지는 않는다. <i>t</i> = 0, 1에서는 분산이 일정해 순위 기반 지표가 정의되지 않는다.</p><div class="method-links"><a href="https://github.com/yejune-ko/flow-matching-priors/tree/main/experiments" target="_blank" rel="noopener noreferrer">실험 코드</a><a href="./data/learned_errors/index.json" target="_blank" rel="noopener noreferrer">평가 데이터</a><a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener noreferrer">Flow Matching 논문</a></div></div>
+      <div class="method-intro"><h2 id="method-title">실험 조건</h2></div>
+      <div class="method-content"><dl class="method-grid" id="training-settings"></dl><p class="method-caveat">지정한 2차원 분포와 학습 조건에서의 비교다. 분산과 오차의 관계가 일반적인 prior의 우열을 뜻하지는 않는다.</p><div class="method-links"><a href="https://github.com/yejune-ko/flow-matching-priors/tree/main/experiments" target="_blank" rel="noopener noreferrer">실험 코드</a><a href="./data/learned_errors/index.json" target="_blank" rel="noopener noreferrer">평가 데이터</a><a href="https://arxiv.org/abs/2210.02747" target="_blank" rel="noopener noreferrer">Flow Matching 논문</a></div></div>
     </section>
   </main>
-  <footer class="footer"><div class="container footer-inner"><a class="brand" href="#top">prior <span class="brand-slash">/</span> flow</a><span>Flow Matching에서의 prior 비교</span><a href="#top">처음으로</a></div></footer>
+  <footer class="footer"><div class="container footer-inner"><a class="brand" href="#top">prior <span class="brand-slash">/</span> flow</a><a href="#top">처음으로</a></div></footer>
 </body>
 </html>
