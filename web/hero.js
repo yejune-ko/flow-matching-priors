@@ -1,66 +1,43 @@
-// Gaussian prior에서 출발한 X_t | target component의 단면을 시간축에 투영한다.
-// 단면은 각 component covariance의 Mahalanobis 반경 1.45에 해당한다.
+// Actual saved endpoint samples, projected into three 2D time slices.
+// Connecting segments depict the same independent linear interpolation as the first experiment.
 export function drawHero(canvas, setup) {
-  const { width: w, height: h } = canvas.getBoundingClientRect();
-  if (w < 1 || h < 1) return;
+  const { width, height } = canvas.getBoundingClientRect();
+  if (width < 1 || height < 1) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  const ctx = canvas.getContext("2d");
-  ctx.scale(dpr, dpr);
-
-  const sx = w * .105, ex = w * .821, cy = h * .48;
-  const scale = Math.min(w * .094, h * .216);
-  // 2차원 위치와 시간을 사선 투영한다. 각 링의 가로 방향에도 x 성분이 남는다.
-  const project = (t, x, y) => [
-    sx + t * (ex - sx) + x * scale * .44 + y * scale * .13,
-    cy + t * h * .05 - (y * .87 + x * .30) * scale
-  ];
-  const line = (a, b) => { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); };
-  // 기준 격자와 축은 실제 데이터 곡선 뒤에 배치한다.
-  ctx.lineWidth = .65; ctx.strokeStyle = "rgba(186,225,210,.10)";
-  for (let k = -3; k <= 3; k++) line(project(0, k, -2.7), project(1, k, -2.7));
-  for (let k = 0; k <= 12; k++) line(project(k / 12, -3, -2.7), project(k / 12, 3, -2.7));
-  if (!setup) return;
-
-  const colors = ["240,169,132", "140,224,196"];
-  const prior = setup.priors.gaussian;
-  function ring(t, j, angle) {
-    const a = 1 - t;
-    const mean = prior.means[0], end = setup.target.means[j];
-    const startCov = prior.covariances[0], endCov = setup.target.covariances[j];
-    const s = Math.sqrt(a*a*startCov[0][0] + t*t*endCov[0][0]);
-    const off = (a*a*startCov[1][0] + t*t*endCov[1][0]) / s;
-    const sy = Math.sqrt(Math.max(0, a*a*startCov[1][1] + t*t*endCov[1][1] - off*off));
-    const c = 1.45 * Math.cos(angle), d = 1.45 * Math.sin(angle);
-    return project(t, a*mean[0] + t*end[0] + s*c, a*mean[1] + t*end[1] + off*c + sy*d);
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
+  const cols = [.16, .5, .84].map(x => x * width), rows = [.285, .715].map(y => y * height);
+  const scale = Math.min(width * .043, height * .064);
+  const point = (samples, i, t, col, row) => {
+    const a = samples.x0[i], b = samples.x1[i];
+    return [col + (a[0] * (1 - t) + b[0] * t) * scale, row - (a[1] * (1 - t) + b[1] * t) * scale];
+  };
+  ctx.strokeStyle = "#e5e8f0"; ctx.lineWidth = .8;
+  for (const x of cols) {
+    ctx.beginPath(); ctx.moveTo(x, 17); ctx.lineTo(x, height - 31); ctx.stroke();
   }
-  function curve(steps, pointAt) {
-    ctx.beginPath();
-    for (let k = 0; k <= steps; k++) {
-      const point = pointAt(k / steps);
-      if (k === 0) ctx.moveTo(...point); else ctx.lineTo(...point);
-    }
+  ctx.setLineDash([2, 4]);
+  for (const y of rows) { ctx.beginPath(); ctx.moveTo(5, y); ctx.lineTo(width - 5, y); ctx.stroke(); }
+  ctx.setLineDash([]);
+  if (setup) {
+    ["gaussian", "gmm"].forEach((prior, row) => {
+      const samples = setup.samples[prior], color = prior === "gaussian" ? "#3957ed" : "#ed765e";
+      // A small subset of straight endpoint connections keeps the distributions legible.
+      ctx.strokeStyle = color; ctx.globalAlpha = .10; ctx.lineWidth = .7;
+      for (let i = 0; i < Math.min(400, samples.x0.length); i += 23) {
+        ctx.beginPath(); ctx.moveTo(...point(samples, i, 0, cols[0], rows[row]));
+        ctx.lineTo(...point(samples, i, 1, cols[2], rows[row])); ctx.stroke();
+      }
+      for (let k = 0; k < 3; k++) {
+        ctx.globalAlpha = .70; ctx.fillStyle = color;
+        for (let i = 0; i < samples.x0.length; i++) {
+          const p = point(samples, i, k / 2, cols[k], rows[row]);
+          ctx.beginPath(); ctx.arc(p[0], p[1], width < 400 ? 1.05 : 1.25, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    });
   }
-  for (const j of [0, 1]) {
-    const rgb = colors[j];
-    for (let k = 0; k < 42; k++) {
-      ctx.strokeStyle = `rgba(${rgb},${.13 + .21 * (1 + Math.cos(k / 42 * 2 * Math.PI)) / 2})`;
-      ctx.lineWidth = .8;
-      curve(36, t => ring(t, j, k / 42 * Math.PI * 2)); ctx.stroke();
-    }
-    for (let k = 1; k <= 30; k++) {
-      const t = k / 30;
-      ctx.strokeStyle = `rgba(${rgb},${k === 30 ? .95 : .13 + t * .16})`;
-      ctx.lineWidth = k === 30 ? 1.25 : .7;
-      curve(78, u => ring(t, j, u * 2 * Math.PI)); ctx.stroke();
-    }
-  }
-  ctx.strokeStyle = "rgba(202,239,222,.8)"; ctx.lineWidth = 1.2;
-  curve(80, u => ring(0, 1, u * 2 * Math.PI)); ctx.stroke();
-  // 기준선 아래에는 출발과 도착 시각만 표기한다.
-  ctx.font = "12px ui-monospace, Consolas, monospace";
-  ctx.fillStyle = "#b1cac7"; ctx.textAlign = "center";
-  const floor = Math.min(h - 8, cy + h * .41);
-  ctx.fillText("t = 0", sx, floor); ctx.fillText("t = 1", ex, floor);
+  ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = "11px ui-monospace, Consolas, monospace";
+  ["t = 0", "t = 0.5", "t = 1"].forEach((label, i) => { ctx.fillStyle = "#697080"; ctx.fillText(label, cols[i], height - 12); });
 }
