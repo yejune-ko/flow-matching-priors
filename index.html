@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102e30">
+  <meta name="description" content="두 prior가 Flow Matching의 조건부 분산과 학습 오차에 미치는 영향을 비교하는 인터랙티브 실험.">
+  <title>Flow Matching Lab — How do priors shape flow matching?</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./web/style.css">
+  <link rel="stylesheet" href="./web/field-scene.css">
+  <link rel="stylesheet" href="./web/model-scene.css">
+  <script type="module" src="./web/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">실험으로 이동</a>
+  <header class="mast">
+    <div class="container mast-inner">
+      <a class="brand" href="./" aria-label="Flow Matching Lab 처음으로">
+        <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true" fill="none"><rect width="36" height="36" rx="10" fill="#153d3d"/><g stroke="#b9e8d5" stroke-width="1.65" stroke-linecap="round"><path d="M6 23c6 0 6-12 12-12s6 5 12 5"/><path d="M6 26c7 0 7-11 13-11s6 4 11 4"/><path d="M6 20c5 0 5-13 11-13s7 6 13 6"/></g></svg>
+        <span>Flow Matching <b>Lab</b></span>
+      </a>
+      <nav class="mast-links" aria-label="프로젝트">
+        <button class="nav-link" type="button" id="settings-open" disabled>실험 설정</button>
+        <a class="nav-link repo-link" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noopener noreferrer"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.54v-2.08c-3.08.67-3.73-1.3-3.73-1.3-.5-1.28-1.24-1.62-1.24-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.7 1.14 1.7 1.14.99 1.69 2.59 1.2 3.22.92.1-.72.39-1.2.7-1.48-2.46-.29-5.05-1.24-5.05-5.49 0-1.21.44-2.2 1.14-2.98-.11-.28-.49-1.41.11-2.94 0 0 .94-.3 3.05 1.14a10.65 10.65 0 0 1 5.55 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.53.23 2.66.12 2.94.71.78 1.13 1.77 1.13 2.98 0 4.26-2.59 5.2-5.07 5.48.4.35.75 1.02.75 2.06v3.05c0 .3.2.65.77.54A11.1 11.1 0 0 0 12 .9Z"/></svg>GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <div class="hero">
+      <div class="hero-copy">
+        <h1 lang="en">How do priors shape<br><em>flow matching?</em></h1>
+        <p>같은 평균과 공분산을 가진 두 prior에서<br class="narrow-break"> 속도의 불확실성과 학습 오차를 비교한다.</p>
+      </div>
+      <figure class="hero-figure"><canvas id="hero-flow" role="img" aria-label="Gaussian prior에서 출발한 보간 분포를 두 target 성분별로 나눈 시간 단면"></canvas></figure>
+    </div>
+
+    <div id="workspace" class="workbench">
+      <div class="tabs" role="tablist" aria-label="실험 장면">
+        <button type="button" role="tab" id="tab-priors" aria-selected="true" aria-controls="scene-priors" data-scene="priors"><span class="tab-no">01</span>Prior 비교</button>
+        <button type="button" role="tab" id="tab-field" aria-selected="false" aria-controls="scene-field" tabindex="-1" data-scene="field"><span class="tab-no">02</span>국소 분산</button>
+        <button type="button" role="tab" id="tab-model" aria-selected="false" aria-controls="scene-model" tabindex="-1" data-scene="model"><span class="tab-no">03</span>학습 오차</button>
+      </div>
+      <div class="scene-intro">
+        <div><h2 id="scene-title">두 prior의 분포 변화</h2><p id="scene-description">출발점과 도착점을 선형 보간한 400쌍의 표본이다. 두 패널은 같은 도착점을 공유한다.</p></div>
+      </div>
+      <div class="time-control">
+        <button class="play-button" id="play" type="button" aria-label="시간 재생" title="시간 재생" disabled><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M4.8 2.8 13 8l-8.2 5.2z" fill="currentColor"/><path class="pause-icon" d="M4.5 3v10M10.5 3v10" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+        <label for="time-slider">시간 <i>t</i></label>
+        <output id="time-value" for="time-slider">0.30</output>
+        <div class="range-wrap"><span aria-hidden="true">0</span><input id="time-slider" type="range" min="0" max="20" step="1" value="6" aria-valuetext="0.30" disabled><span aria-hidden="true">1</span></div>
+      </div>
+      <noscript>실험을 조작하려면 JavaScript를 켜야 한다.</noscript>
+      <p class="app-status" role="status" id="app-status">데이터를 불러오는 중…</p>
+
+      <section role="tabpanel" id="scene-priors" aria-labelledby="tab-priors" tabindex="0">
+        <div class="prior-tools"><span class="math-line" aria-label="엑스 티는 일 마이너스 티 곱하기 엑스 영 더하기 티 곱하기 엑스 일"><i>X</i><sub>t</sub> = (1 − <i>t</i>) <i>X</i><sub>0</sub> + <i>tX</i><sub>1</sub></span>
+          <label class="switch-label"><input type="checkbox" id="contours" checked><span class="switch" aria-hidden="true"></span>밀도 등고선</label></div>
+        <div class="plot-pair">
+          <figure class="plot-panel scatter-panel gaussian">
+            <figcaption class="plot-heading"><strong><span class="series-dot teal"></span>Gaussian prior</strong><span class="plot-tag">𝒩(0, I)</span></figcaption>
+            <canvas id="scatter-gaussian" role="img" aria-label="Gaussian prior 표본 산점도"></canvas>
+          </figure>
+          <figure class="plot-panel scatter-panel gmm">
+            <figcaption class="plot-heading"><strong><span class="series-dot orange"></span>GMM prior</strong><span class="plot-tag">2 components</span></figcaption>
+            <canvas id="scatter-gmm" role="img" aria-label="GMM prior 표본 산점도"></canvas>
+          </figure>
+        </div>
+        <div class="scene-foot"><p>두 prior의 mean은 (0, 0), covariance는 단위행렬이다.</p><button type="button" class="button" id="to-field">국소 분산 비교</button></div>
+      </section>
+      <section role="tabpanel" id="scene-field" aria-labelledby="tab-field" tabindex="0" hidden></section>
+      <section role="tabpanel" id="scene-model" aria-labelledby="tab-model" tabindex="0" hidden></section>
+    </div>
+  </main>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="dialog-top"><h2 id="settings-title">실험 설정</h2><form method="dialog"><button type="submit" aria-label="닫기" class="close">×</button></form></div>
+    <div id="settings-data"></div>
+  </dialog>
+</body>
+</html>
