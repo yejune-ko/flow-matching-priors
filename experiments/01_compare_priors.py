@@ -1,5 +1,10 @@
-"""두 prior의 endpoint 표본과 웹 산점도 데이터를 생성한다."""
+"""로컬 CPU에서 두 prior의 endpoint 표본을 생성한다.
 
+results 브랜치의 data/prior_comparison/에 전체 표본(samples.npz)과
+산점도에 사용할 400쌍(setup.json)을 보관한다.
+"""
+
+import argparse
 import json
 from pathlib import Path
 
@@ -41,7 +46,7 @@ def sample_mixture(rng, distribution, size):
     return points
 
 
-def main():
+def main(output=DATA_DIR / "prior_comparison"):
     # 두 prior에 같은 target 표본과 시간을 배정한다. 각 출발점은 도착점과 독립이다.
     rng = np.random.default_rng(SEED)
     x1 = sample_mixture(rng, TARGET, N_PAIRS)
@@ -59,7 +64,6 @@ def main():
         }
 
     # 노트북은 전체 endpoint 쌍을 읽고, 웹은 같은 쌍 중 400개의 위치를 시간에 따라 보간한다.
-    output = DATA_DIR / "prior_comparison"
     output.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(output / "samples.npz", **training_samples)
     setup = {
@@ -75,4 +79,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=DATA_DIR / "prior_comparison")
+    main(parser.parse_args().output_dir)

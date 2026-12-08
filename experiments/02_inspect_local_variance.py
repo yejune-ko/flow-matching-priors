@@ -1,4 +1,8 @@
-"""두 prior의 conditional variance 차이와 component pair별 기여를 계산한다."""
+"""로컬 CPU에서 두 prior의 conditional variance 차이와 component pair별 기여를 계산한다.
+
+results 브랜치의 data/local_variance/에 공통 격자(index.json)와
+시점별 필드(frames/)를 보관한다. 03은 이 격자에서 MLP의 오차를 평가한다.
+"""
 
 import argparse
 import json
