@@ -1,0 +1,140 @@
+"""두 prior의 conditional variance 차이와 component pair별 기여를 계산한다."""
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+if __package__:
+    from .compare_priors import DATA_DIR, PRIORS, TARGET
+else:
+    from compare_priors import DATA_DIR, PRIORS, TARGET
+
+
+def pair_order(prior):
+    """배열의 pair 축은 source component, target component 순서로 정렬한다."""
+    return [
+        (i, j)
+        for i in range(len(PRIORS[prior]["weights"]))
+        for j in range(len(TARGET["weights"]))
+    ]
+
+
+def exact_field(x, t, prior):
+    """위치 (N, 2)와 시각 t에서 density, velocity, variance와 pair별 상세값을 구한다."""
+    x = np.asarray(x, dtype=np.float64)
+    if x.ndim != 2 or x.shape[1] != 2 or not np.isfinite(x).all():
+        raise ValueError("x는 유한한 (N, 2) 배열이어야 한다.")
+    t = np.asarray(t, dtype=np.float64)
+    if t.ndim == 0:
+        t = np.full(len(x), t)
+    elif t.shape == (len(x), 1):
+        t = t[:, 0]
+    if t.shape != (len(x),) or not np.isfinite(t).all() or np.any((t < 0) | (t > 1)):
+        raise ValueError("t는 [0, 1] 범위의 스칼라 또는 표본별 시각이어야 한다.")
+
+    # 각 component pair 안에서 (X_t, U)는 jointly Gaussian이다.
+    source = PRIORS[prior]
+    i, j = np.array(pair_order(prior)).T
+    start = np.asarray(source["means"])[i]
+    end = np.asarray(TARGET["means"])[j]
+    source_cov = np.asarray(source["covariances"])[i]
+    target_cov = np.asarray(TARGET["covariances"])[j]
+    pair_mass = np.asarray(source["weights"])[i] * np.asarray(TARGET["weights"])[j]
+
+    t = t[:, None, None]
+    a = 1.0 - t
+    offset = x[:, None, :] - (a * start + t * end)
+    position_cov = a[..., None]**2 * source_cov + t[..., None]**2 * target_cov
+    cross_cov = t[..., None] * target_cov - a[..., None] * source_cov
+
+    # Bayes rule로 pair posterior를 구하고 Gaussian conditioning으로 각 속도를 구한다.
+    # Cholesky factor를 재사용해 Mahalanobis 거리와 conditional covariance를 계산한다.
+    chol = np.linalg.cholesky(position_cov)
+    whitened_offset = np.linalg.solve(chol, offset[..., None])
+    whitened_cross = np.linalg.solve(chol, cross_cov)
+    log_det_half = np.log(np.diagonal(chol, axis1=-2, axis2=-1)).sum(axis=-1)
+    mahalanobis = np.square(whitened_offset).sum(axis=(-2, -1))
+    log_joint = np.log(pair_mass) - np.log(2 * np.pi) - log_det_half - 0.5 * mahalanobis
+    log_peak = log_joint.max(axis=1, keepdims=True)
+    relative = np.exp(log_joint - log_peak)
+    normalizer = relative.sum(axis=1, keepdims=True)
+    weights = relative / normalizer
+    density = np.exp((log_peak + np.log(normalizer))[:, 0])
+
+    correction = whitened_cross.swapaxes(-2, -1) @ whitened_offset
+    pair_velocity = end - start + correction[..., 0]
+    velocity = (weights[..., None] * pair_velocity).sum(axis=1)
+
+    # Total variance를 pair 내부의 분산과 pair 평균 사이의 분산으로 분해한다.
+    velocity_trace = np.trace(source_cov + target_cov, axis1=-2, axis2=-1)
+    pair_trace = velocity_trace - np.square(whitened_cross).sum(axis=(-2, -1))
+    within = (weights * pair_trace).sum(axis=1)
+    squared_gap = np.square(pair_velocity - velocity[:, None, :]).sum(axis=2)
+    between = (weights * squared_gap).sum(axis=1)
+    return {
+        "density": density, "velocity": velocity, "variance": within + between,
+        "within": within, "between": between, "weights": weights, "pair_velocity": pair_velocity,
+    }
+
+
+def web_array(values):
+    """Web 배열은 [y, x, pair, 좌표] 순서로 펴고 유효 숫자 7자리를 유지한다."""
+    return [float(format(value, ".7g")) for value in values.ravel()]
+
+
+def write_json(path, contents):
+    with path.open("w", encoding="utf-8") as stream:
+        json.dump(contents, stream, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        stream.write("\n")
+
+
+def export_grid(output_dir):
+    # 모든 장면이 같은 21개 시각과 65 × 65 격자 좌표를 사용한다.
+    axis = np.linspace(-4, 4, 65)
+    times = np.linspace(0, 1, 21)
+    xx, yy = np.meshgrid(axis, axis, indexing="xy")
+    positions = np.column_stack((xx.ravel(), yy.ravel()))
+    (output_dir / "frames").mkdir(parents=True, exist_ok=True)
+    frame_paths = []
+    supported_deltas = []
+
+    for time_index, t in enumerate(times):
+        fields = {prior: exact_field(positions, t, prior) for prior in PRIORS}
+        delta = fields["gmm"]["variance"] - fields["gaussian"]["variance"]
+        delta[np.abs(delta) < 1e-12] = 0.0
+        frame = {"time_index": time_index, "t": float(t), "delta": web_array(delta)}
+        for prior, field in fields.items():
+            frame[prior] = {key: web_array(values) for key, values in field.items()}
+
+        # 두 density가 각각 최댓값의 1% 이상인 영역에서 공통 색상 범위를 정한다.
+        supported = np.ones(len(positions), dtype=bool)
+        for field in fields.values():
+            density = field["density"]
+            supported &= density >= 0.01 * density.max()
+        supported_deltas.append(np.abs(delta[supported]))
+        frame_path = f"frames/{time_index:02d}.json"
+        write_json(output_dir / frame_path, frame)
+        frame_paths.append(frame_path)
+
+    # 같은 시각의 두 위치에서 ΔV의 부호가 바뀐다. 좌표는 격자 인덱스로 전달한다.
+    examples = [
+        {"time_index": int(np.abs(times - 0.30).argmin()),
+         "ix": int(np.abs(axis - x).argmin()), "iy": int(np.abs(axis + 0.625).argmin())}
+        for x in (-1.25, -0.375)
+    ]
+    write_json(output_dir / "index.json", {
+        "producer": "experiments/inspect_local_variance.py",
+        "axis": axis.tolist(), "times": times.tolist(), "frames": frame_paths,
+        "pair_order": {prior: pair_order(prior) for prior in PRIORS},
+        "examples": examples, "delta_limit": float(np.quantile(np.concatenate(supported_deltas), 0.99)),
+    })
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, default=DATA_DIR / "local_variance")
+    args = parser.parse_args()
+    export_grid(args.output_dir)
+    print(f"Local variance · {args.output_dir / 'index.json'}")
