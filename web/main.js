@@ -1,11 +1,9 @@
-import { COLORS } from "./theme.js";
 import { drawHero } from "./hero.js";
-import { scatter } from "./plots.js";
+import { createPriorView } from "./prior-density.js";
 import { createFieldScene } from "./field-scene.js";
 import { createModelScene } from "./model-scene.js";
 
 const byId = id => document.getElementById(id);
-const colors = { gaussian: COLORS.gaussian, gmm: COLORS.gmm };
 const state = {
   timeIndex: 0, time: 0, point: null, setup: null,
   localIndex: null, modelIndex: null, fieldFrame: null, errorFrame: null,
@@ -61,10 +59,7 @@ function redraw() {
   cancelAnimationFrame(paintId);
   paintId = requestAnimationFrame(() => {
     if (!state.setup) return;
-    for (const prior of Object.keys(colors)) {
-      const density = byId("contours").checked ? state.fieldFrame?.[prior].density : null;
-      scatter(byId("scatter-" + prior), state.localIndex.axis, state.setup.samples[prior], state.time, colors[prior], { density });
-    }
+    priorView.render(state);
     panels.field.render(state);
     panels.model.render(state);
   });
@@ -147,7 +142,7 @@ const panels = {
   field: createFieldScene(byId("scene-field"), controls),
   model: createModelScene(byId("scene-model"), controls),
 };
-byId("contours").addEventListener("change", redraw);
+const priorView = createPriorView(byId("priors"));
 window.addEventListener("pagehide", stop);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
 

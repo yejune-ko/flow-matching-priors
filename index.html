@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="./web/style.css">
   <link rel="stylesheet" href="./web/field-scene.css">
   <link rel="stylesheet" href="./web/model-scene.css">
-  <script type="module" src="./web/main.js"></script>
+  <link rel="stylesheet" href="./web/prior-density.css">
+  <script type="module" src="./web/main.js?v=density3d-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#priors">실험으로 이동</a>
@@ -40,13 +41,22 @@
     <div class="container"><p class="app-status" role="status" id="app-status">데이터를 불러오는 중…</p></div>
     <noscript><p class="container no-script">실험 조작에는 JavaScript가 필요합니다. <a href="https://github.com/yejune-ko/flow-matching-priors/blob/main/README.md">실험 설명 읽기</a></p></noscript>
     <section class="experiment container" id="priors" aria-labelledby="priors-title">
-      <div class="section-heading"><h2 id="priors-title">분포의 변화</h2><div class="section-description"><p>같은 target으로 이동하는 400쌍의 표본.</p></div></div>
-      <div class="experiment-toolbar"><div class="time-control" data-time-control="priors"></div><label class="switch-label"><input type="checkbox" id="contours" checked><span class="switch" aria-hidden="true"></span>밀도 등고선</label></div>
+      <div class="section-heading"><h2 id="priors-title">분포의 변화</h2><div class="section-description"><p>Gaussian과 GMM에서 동일한 target으로.</p></div></div>
+      <div class="experiment-toolbar"><div class="time-control" data-time-control="priors"></div></div>
+      <div class="prior-controls">
+        <div class="prior-control-left">
+          <div class="prior-segment" role="group" aria-label="분포 시각화"><button type="button" data-prior-view="density" aria-pressed="true">3D 밀도</button><button type="button" data-prior-view="samples" aria-pressed="false">2D 표본</button></div>
+          <div class="prior-segment" id="prior-camera" role="group" aria-label="카메라 각도"><button type="button" data-camera="iso" aria-pressed="true">입체</button><button type="button" data-camera="top" aria-pressed="false">위</button><button type="button" data-camera="side" aria-pressed="false">옆</button></div>
+        </div>
+        <div class="prior-control-right"><label class="switch-label"><input type="checkbox" id="contours" checked><span class="switch" aria-hidden="true"></span><span id="prior-contour-label">등고선</span></label></div>
+      </div>
+      <div class="prior-axis-note"><span id="prior-axis-note">공통 x₁, x₂, density 축 · 회전 연동</span><span id="prior-z-range"></span></div>
       <div class="plot-pair prior-plots">
         <figure class="plot-panel scatter-panel gaussian"><figcaption class="plot-heading"><strong><i class="series-dot graphite"></i>Gaussian</strong><span class="plot-tag">𝒩(0, I)</span></figcaption><canvas id="scatter-gaussian" role="img" aria-label="Gaussian prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
         <figure class="plot-panel scatter-panel gmm"><figcaption class="plot-heading"><strong><i class="series-dot olive"></i>GMM</strong><span class="plot-tag">2 components</span></figcaption><canvas id="scatter-gmm" role="img" aria-label="GMM prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
       </div>
-      <div class="experiment-note"><p class="math-line"><i>X</i><sub>t</sub> = (1 − <i>t</i>) <i>X</i><sub>0</sub> + <i>tX</i><sub>1</sub></p><p>독립 endpoint의 직선 보간 · 두 prior가 같은 target 표본 사용</p></div>
+      <p class="prior-drag-note">드래그로 회전 · 방향키로 조작 · 높이 = 확률 밀도</p>
+      <div class="experiment-note"><p class="math-line"><i>X</i><sub>t</sub> = (1 − <i>t</i>) <i>X</i><sub>0</sub> + <i>tX</i><sub>1</sub></p><p>독립 endpoint의 선형 보간 분포</p></div>
       <details class="method-details" id="distribution-settings"><summary>분포 파라미터</summary><div class="distribution-details" id="settings-data"></div></details>
     </section>
     <div class="section-wash">
