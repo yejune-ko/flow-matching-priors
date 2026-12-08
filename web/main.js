@@ -1,7 +1,7 @@
-import { drawHero } from "./hero.js";
-import { createPriorView } from "./prior-density.js";
-import { createFieldScene } from "./field-scene.js";
-import { createModelScene } from "./model-scene.js";
+import { drawHero } from "./hero.js?v=spatial-overlap-1";
+import { createPriorView } from "./prior-density.js?v=spatial-overlap-1";
+import { createFieldScene } from "./field-scene.js?v=spatial-overlap-1";
+import { createModelScene } from "./model-scene.js?v=spatial-overlap-1";
 
 const byId = id => document.getElementById(id);
 const state = {
@@ -11,6 +11,22 @@ const state = {
 };
 let playing = false, timer, updateTimer, paintId, loadVersion = 0, pending;
 const frames = new Map();
+
+// Resolve a deep link after the async plots have established their final height.
+const entryHash = window.location.hash;
+let entryPending = ["#priors", "#field", "#model"].includes(entryHash), entryInteracted = false;
+for (const event of ["pointerdown", "wheel", "keydown"]) {
+  window.addEventListener(event, () => { entryInteracted = true; }, { once: true, passive: true });
+}
+function revealEntrySection() {
+  if (!entryPending) return;
+  entryPending = false;
+  requestAnimationFrame(() => {
+    if (!entryInteracted && window.location.hash === entryHash) {
+      byId(entryHash.slice(1))?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  });
+}
 
 // Each experiment has its own reachable controls, with one shared time/selection.
 const timeControls = [...document.querySelectorAll("[data-time-control]")];
@@ -105,7 +121,7 @@ function reloadFrames(delay = 0) {
       if (version !== loadVersion) return;
       if (field.time_index !== i || Math.abs(model.time - time) > 1e-8) throw new Error("시점 데이터가 일치하지 않습니다.");
       state.fieldFrame = field; state.errorFrame = model; state.loading = false;
-      redraw(); scheduleNext();
+      redraw(); revealEntrySection(); scheduleNext();
     } catch (error) {
       if (signal.aborted || version !== loadVersion) return;
       state.loading = false; state.error = error.message;
@@ -126,7 +142,9 @@ function setTime(index, autoplay = false) {
 function setPoint(point) {
   if (!state.localIndex) return;
   const clip = value => Math.max(0, Math.min(state.localIndex.axis.length - 1, Math.round(value)));
-  state.point = { ix: clip(point.ix), iy: clip(point.iy) };
+  const next = { ix: clip(point.ix), iy: clip(point.iy) };
+  if (state.point?.ix === next.ix && state.point?.iy === next.iy) return;
+  state.point = next;
   redraw();
 }
 function openSection(section) {
@@ -145,38 +163,6 @@ const panels = {
 const priorView = createPriorView(byId("priors"));
 window.addEventListener("pagehide", stop);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
-
-function fillList(host, rows, className) {
-  const dl = document.createElement("dl");
-  dl.className = className;
-  for (const [key, value] of rows) {
-    const row = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
-    dt.textContent = key; dd.textContent = value; row.append(dt, dd); dl.append(row);
-  }
-  host.replaceChildren(...(host.tagName === "DL" ? dl.children : [dl]));
-}
-function showSettings() {
-  const { setup, modelIndex: model } = state;
-  const coordinates = values => values.map(v => "(" + v.map(n => Number(n.toFixed(3))).join(", ") + ")").join(" · ");
-  const covariances = values => values.map(v => "[" + v.map(row => "[" + row.map(n => Number(n.toFixed(4))).join(", ") + "]").join(", ") + "]").join(" · ");
-  const weights = values => values.map(w => Number((100 * w).toFixed(2)) + "%").join(", ");
-  fillList(byId("settings-data"), [
-    ["Gaussian prior", "μ = " + coordinates(setup.priors.gaussian.means) + " · Σ = I"],
-    ["GMM prior", "중심 " + coordinates(setup.priors.gmm.means) + " · 성분별 Σ = " + covariances(setup.priors.gmm.covariances) + " · 가중치 " + weights(setup.priors.gmm.weights)],
-    ["Target GMM", "중심 " + coordinates(setup.target.means) + " · 성분별 Σ = " + covariances(setup.target.covariances) + " · 가중치 " + weights(setup.target.weights)],
-  ], "setup-list");
-  const note = document.createElement("p"); note.className = "setup-footnote";
-  note.textContent = `prior별 endpoint ${setup.pairs_per_prior.toLocaleString()}쌍 · seed ${setup.seed} · X₀와 X₁은 독립. 평균·공분산의 일치는 분포 파라미터를 기준으로 한다.`;
-  byId("settings-data").append(note);
-  fillList(byId("training-settings"), [
-    ["Network", "3 → 128 → 128 → 128 → 2 · SiLU"],
-    ["Training", `${model.epochs} epochs · batch ${model.batch_size} · Adam`],
-    ["Train / held-out", `${model.train_size.toLocaleString()} / ${model.holdout_size.toLocaleString()} endpoint pairs`],
-    ["Seeds", model.seeds.join(" · ")],
-    ["Comparison", "동일 구조 · 초기 가중치 · minibatch 순서"],
-    ["Evaluation", `${state.localIndex.times.length}개 시점 · exact velocity에 대한 제곱 오차`],
-  ], "method-grid");
-}
 
 function showError(message, retry) {
   const box = byId("app-status"), button = document.createElement("button");
@@ -218,7 +204,7 @@ async function init() {
       host.querySelector("input").max = localIndex.times.length - 1;
       host.querySelectorAll("input,button").forEach(el => { el.disabled = false; });
     }
-    showSettings(); drawHero(byId("hero-flow"), setup); setTime(example.time_index); updateReading();
+    drawHero(byId("hero-flow"), setup); setTime(example.time_index); updateReading();
     if (document.fonts?.ready) document.fonts.ready.then(() => { drawHero(byId("hero-flow"), setup); redraw(); });
   } catch { showError("실험 데이터를 불러오지 못했습니다.", init); }
 }

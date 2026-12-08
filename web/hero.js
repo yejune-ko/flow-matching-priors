@@ -1,4 +1,4 @@
-import { COLORS } from "./theme.js";
+import { COLORS } from "./theme.js?v=spatial-overlap-1";
 
 // Actual saved endpoint samples, projected into three 2D time slices.
 // Connecting segments depict the same independent linear interpolation as the first experiment.
@@ -52,6 +52,6 @@ export function drawHero(canvas, setup) {
     });
   }
   ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = "11px ui-monospace, Consolas, monospace";
+  ctx.font = "13px ui-monospace, Consolas, monospace";
   ["t = 0", "t = 0.5", "t = 1"].forEach((label, i) => { ctx.fillStyle = COLORS.muted; ctx.fillText(label, cols[i], height - 12); });
 }

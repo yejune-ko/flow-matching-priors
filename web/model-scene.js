@@ -1,360 +1,268 @@
-import { heatmap, hitPoint, lineChart } from "./plots.js";
-import { COLORS } from "./theme.js";
+import { COLORS } from "./theme.js?v=spatial-overlap-1";
 
-const priors = { gaussian: "Gaussian", gmm: "GMM" };
-const models = { cfm: "CFM", oracle: "Oracle" };
-const priorColors = { gaussian: COLORS.gaussian, gmm: COLORS.gmm };
-const modelColors = { cfm: COLORS.gaussian, oracle: COLORS.oracle };
-const metrics = {
-  history: "학습 곡선", error: "평균 제곱 오차", overlap: "상위 20% overlap",
-  spearman: "Spearman ρ", quintile: "분산 구간별 오차", variance: "평균 분산",
+const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
+const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
+const PALETTE = {
+  variance: COLORS.highVariance ?? "#6d28d9",
+  error: COLORS.highError ?? "#d97706",
+  overlap: COLORS.overlap ?? "#18232d",
+  support: COLORS.support ?? "#e8ebf0",
+  paper: COLORS.paper,
 };
-const measureText = {
-  overlap: "분산 상위 20% 중 오차도 상위 20%인 비율. 점선은 두 순위가 독립일 때의 기준값 20%.",
-  error: "Held-out 평균 제곱 오차. 곡선은 seed 평균, ±는 seed 간 표준편차.",
-  variance: "Held-out 표본의 평균 conditional velocity variance.",
-  spearman: "분산과 제곱 오차의 순위 상관. 양수일수록 두 값이 함께 커지는 경향.",
-  quintile: "분산이 낮은 순서로 나눈 구간의 평균 제곱 오차.",
-  history: "평가 표본마다 고정한 시각에서 측정한 held-out 오차. 로그 세로축.",
-};
-const rangeLabels = Array.from({ length: 5 }, (_, q) => `${q * 20}–${(q + 1) * 20}%`);
+const MONO = 'ui-monospace, "SFMono-Regular", Consolas, monospace';
 
-function number(value, decimals = 4) {
+function number(value, decimals = 3) {
   if (!Number.isFinite(value)) return "—";
-  if (value !== 0 && Math.abs(value) < 10 ** -decimals) return value.toExponential(1);
-  return value.toFixed(decimals);
+  return value !== 0 && Math.abs(value) < 10 ** -decimals ? value.toExponential(1) : value.toFixed(decimals);
 }
-function percent(value) {
-  return Number.isFinite(value) ? `${(100 * value).toFixed(1)}%` : "—";
-}
-function axisNumber(value) {
-  return Number.isFinite(value) ? Number(value.toPrecision(2)).toString() : "—";
-}
-function clear(canvas) {
-  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-}
-function coordinate(axis, point, time) {
-  return `t = ${time.toFixed(2)} · x = (${axis[point.ix]}, ${axis[point.iy]})`;
-}
-function niceTop(value) {
-  if (!(value > 0)) return 1;
-  const unit = 10 ** Math.floor(Math.log10(value));
-  return unit * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(v => v >= value / unit);
-}
-function quintileNote(rows, timeIndex) {
-  const values = Object.keys(models).flatMap(name => rows[name][timeIndex].quintile_error);
-  if (values.every(value => !Number.isFinite(value))) return "이 시점은 분산이 일정해 구간을 나눌 수 없다.";
-  if (values.some(value => !Number.isFinite(value))) return "— 분산 값의 동률로 비어 있는 구간.";
-  return "";
-}
-function quintileTable(rows, timeIndex, time) {
-  const table = document.createElement("table"); table.className = "model-quintile-table";
-  const caption = table.createCaption(); caption.textContent = `t = ${time.toFixed(2)} · 분산 구간별 평균 제곱 오차`;
-  const head = table.createTHead().insertRow();
-  for (const name of ["분산 분위", "CFM", "Oracle"]) {
-    const th = document.createElement("th"); th.scope = "col"; th.textContent = name; head.append(th);
+function percent(value) { return Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "—"; }
+
+// Density determines only the analysis domain. All grid positions inside it have equal weight.
+// Errors are the stored per-gridpoint mean squared errors across training seeds.
+export function spatialOverlap(density, variance, errors, coverage = .95, topFraction = .2) {
+  const n = density.length, support = new Uint8Array(n);
+  const byDensity = Array.from({ length: n }, (_, i) => i)
+    .filter(i => Number.isFinite(density[i]) && density[i] > 0)
+    .sort((a, b) => density[b] - density[a]);
+  const total = byDensity.reduce((sum, i) => sum + density[i], 0);
+  if (!total || variance.length !== n || errors.length !== n) return null;
+  let mass = 0, densityCutoff = 0;
+  for (const i of byDensity) {
+    mass += density[i]; densityCutoff = density[i];
+    if (mass >= coverage * total) break;
   }
-  const body = table.createTBody();
-  for (let q = 0; q < 5; q++) {
-    const row = body.insertRow(), th = document.createElement("th"); th.scope = "row";
-    th.textContent = rangeLabels[q]; row.append(th);
-    for (const name of Object.keys(models)) row.insertCell().textContent = number(rows[name][timeIndex].quintile_error[q]);
+  const domain = byDensity.filter(i => density[i] >= densityCutoff);
+  for (const i of domain) support[i] = 1;
+  function upperMask(values) {
+    const sorted = domain.map(i => values[i]).filter(Number.isFinite).sort((a, b) => a - b);
+    const mask = new Uint8Array(n);
+    if (!sorted.length) return { mask, count: 0, constant: false, threshold: null };
+    const h = (1 - topFraction) * (sorted.length - 1), lo = Math.floor(h), hi = Math.ceil(h);
+    const threshold = sorted[lo] + (sorted[hi] - sorted[lo]) * (h - lo);
+    const constant = sorted[0] === sorted.at(-1);
+    let count = 0;
+    // Strict comparison excludes tied values at the boundary, without arbitrary tie-breaking.
+    if (!constant) for (const i of domain) if (Number.isFinite(values[i]) && values[i] > threshold) { mask[i] = 1; count++; }
+    return { mask, count, constant, threshold };
   }
-  return table;
+  const highV = upperMask(variance), highE = upperMask(errors), categories = new Uint8Array(n), overlapCells = [];
+  for (const i of domain) {
+    categories[i] = 1 + highV.mask[i] + 2 * highE.mask[i];
+    if (categories[i] === 4) overlapCells.push(i);
+  }
+  const defined = highV.count > 0 && highE.count > 0;
+  let note = "";
+  if (!highV.count) note = highV.constant ? "분산이 같아 겹침을 정의할 수 없음." : "분산 경계의 동률로 비교할 수 없음.";
+  else if (!highE.count) note = highE.constant ? "오차가 같아 겹침을 정의할 수 없음." : "오차 경계의 동률로 비교할 수 없음.";
+  return {
+    support, highV: highV.mask, highE: highE.mask, categories, overlapCells,
+    supportCount: domain.length, varianceCount: highV.count, errorCount: highE.count,
+    overlapCount: overlapCells.length, overlap: defined ? overlapCells.length / highV.count : null,
+    densityCutoff, varianceThreshold: highV.threshold, errorThreshold: highE.threshold,
+    note,
+  };
+}
+
+function hexRgb(color) { return [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16)); }
+function raster(analysis, n) {
+  const canvas = document.createElement("canvas"); canvas.width = canvas.height = n;
+  const ctx = canvas.getContext("2d"), pixels = ctx.createImageData(n, n);
+  const colors = [PALETTE.paper, PALETTE.support, PALETTE.variance, PALETTE.error, PALETTE.overlap].map(hexRgb);
+  for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) {
+    const i = iy * n + ix, offset = 4 * ((n - 1 - iy) * n + ix), color = colors[analysis.categories[i]];
+    pixels.data[offset] = color[0]; pixels.data[offset + 1] = color[1]; pixels.data[offset + 2] = color[2]; pixels.data[offset + 3] = 255;
+  }
+  ctx.putImageData(pixels, 0, 0); return canvas;
+}
+function boundary(mask, n) {
+  const segments = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = y * n + x;
+    if (!mask[i]) continue;
+    if (x === 0 || !mask[i - 1]) segments.push([x - .5, y - .5, x - .5, y + .5]);
+    if (x === n - 1 || !mask[i + 1]) segments.push([x + .5, y - .5, x + .5, y + .5]);
+    if (y === 0 || !mask[i - n]) segments.push([x - .5, y - .5, x + .5, y - .5]);
+    if (y === n - 1 || !mask[i + n]) segments.push([x - .5, y + .5, x + .5, y + .5]);
+  }
+  return segments;
+}
+function planeBounds(width, height) {
+  const leftGutter = 38, rightGutter = 22, topGutter = 18, bottomGutter = 32;
+  const side = Math.max(1, Math.min(width - leftGutter - rightGutter, height - topGutter - bottomGutter));
+  const left = leftGutter + (width - leftGutter - rightGutter - side) / 2;
+  const top = topGutter + (height - topGutter - bottomGutter - side) / 2;
+  return { left, top, side, right: left + side, bottom: top + side };
+}
+function drawMap(canvas, axis, analysis, point, loadingText) {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (width < 10 || height < 10) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const pixelsW = Math.round(width * dpr), pixelsH = Math.round(height * dpr);
+  if (canvas.width !== pixelsW) canvas.width = pixelsW;
+  if (canvas.height !== pixelsH) canvas.height = pixelsH;
+  const ctx = canvas.getContext("2d"); ctx.setTransform(pixelsW / width, 0, 0, pixelsH / height, 0, 0); ctx.clearRect(0, 0, width, height);
+  const p = planeBounds(width, height), n = axis.length, step = p.side / (n - 1);
+  const gx = value => p.left + value * step, gy = value => p.bottom - value * step;
+  ctx.save(); ctx.beginPath(); ctx.rect(p.left, p.top, p.side, p.side); ctx.clip();
+  ctx.fillStyle = PALETTE.paper; ctx.fillRect(p.left, p.top, p.side, p.side);
+  if (analysis) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(analysis.raster, .5, .5, n - 1, n - 1, p.left, p.top, p.side, p.side);
+    if (analysis.overlapCells.length) {
+      ctx.save(); ctx.beginPath();
+      for (const i of analysis.overlapCells) { const x = i % n, y = Math.floor(i / n); ctx.rect(gx(x - .5), gy(y + .5), step, step); }
+      ctx.clip(); ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = .8;
+      ctx.beginPath();
+      for (let d = -p.side; d < p.side * 2; d += 7) { ctx.moveTo(p.left + d, p.bottom); ctx.lineTo(p.left + d + p.side, p.top); }
+      ctx.stroke(); ctx.restore();
+    }
+    function strokeBoundary(segments, color, width, dashed = false) {
+      ctx.beginPath(); for (const [x0, y0, x1, y1] of segments) { ctx.moveTo(gx(x0), gy(y0)); ctx.lineTo(gx(x1), gy(y1)); }
+      ctx.setLineDash(dashed ? [3, 2] : []); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); ctx.setLineDash([]);
+    }
+    strokeBoundary(analysis.supportBoundary, "#9ba6b2", .85);
+    strokeBoundary(analysis.varianceBoundary, PALETTE.variance, 1.2);
+    strokeBoundary(analysis.errorBoundary, PALETTE.error, 1.2, true);
+  } else {
+    ctx.fillStyle = COLORS.muted; ctx.font = `14px ${MONO}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(loadingText, p.left + p.side / 2, p.top + p.side / 2);
+  }
+  if (point) {
+    const x = gx(point.ix), y = gy(point.iy);
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.fillStyle = COLORS.ink; ctx.beginPath(); ctx.arc(x, y, 1.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = COLORS.line; ctx.lineWidth = 1; ctx.strokeRect(p.left, p.top, p.side, p.side);
+  ctx.fillStyle = COLORS.muted; ctx.font = `12px ${MONO}`; ctx.textBaseline = "middle";
+  const min = axis[0], max = axis.at(-1);
+  for (let k = 0; k <= 4; k++) {
+    const value = min + (max - min) * k / 4, offset = p.side * k / 4;
+    ctx.textAlign = "center"; ctx.fillText(Number(value.toFixed(2)).toString(), p.left + offset, p.bottom + 15);
+    ctx.textAlign = "right"; ctx.fillText(Number(value.toFixed(2)).toString(), p.left - 8, p.bottom - offset);
+  }
+  ctx.font = "italic 13px Georgia, serif"; ctx.textAlign = "left";
+  ctx.fillText("x₁", p.right + 6, p.bottom + 1); ctx.fillText("x₂", p.left + 3, p.top - 9);
+}
+function hitPoint(canvas, event, n) {
+  const rect = canvas.getBoundingClientRect(), p = planeBounds(rect.width, rect.height);
+  const x = event.clientX - rect.left, y = event.clientY - rect.top;
+  if (x < p.left || x > p.right || y < p.top || y > p.bottom) return null;
+  return { ix: Math.round((x - p.left) / p.side * (n - 1)), iy: Math.round((p.bottom - y) / p.side * (n - 1)) };
 }
 
 export function createModelScene(host, controls) {
   host.innerHTML = `
     <div class="model-workbench">
       <div class="model-toolbar">
-        <div class="model-chooser">
-          <span>Prior</span>
-          <div class="model-prior-choice" aria-label="학습 모델의 prior" role="group">
-            <button type="button" data-prior="gaussian" aria-pressed="false">Gaussian</button>
-            <button type="button" data-prior="gmm" aria-pressed="true">GMM</button>
-          </div>
-        </div>
-        <div class="model-presets" role="group" aria-label="시점 비교">
-          <span>비교 시점</span>
-          <button type="button" data-model-preset="0.5" aria-pressed="false">GMM · t=0.50</button>
-          <button type="button" data-model-preset="0.8" aria-pressed="false">GMM · t=0.80</button>
+        <div class="model-chooser"><span>모델</span><div class="model-choice" role="group" aria-label="비교할 학습 모델">
+          <button type="button" data-model="cfm" aria-pressed="true">CFM</button><button type="button" data-model="oracle" aria-pressed="false">Oracle</button>
+        </div></div>
+        <div class="model-legend" aria-label="지도 범례">
+          <span><i class="high-variance"></i>분산 상위 20%</span><span><i class="high-error"></i>오차 상위 20%</span><span><i class="overlap"></i>겹침</span>
         </div>
       </div>
-      <div class="model-primary">
-        <section class="model-quintile-view" aria-labelledby="model-quintile-title">
-          <div class="model-primary-heading">
-            <div><h3 id="model-quintile-title">분산 구간별 학습 오차</h3></div>
-            <div class="model-legend" aria-label="모델 범례"><span><i class="cfm"></i>CFM</span><span><i class="oracle"></i>Oracle</span></div>
-          </div>
-          <div class="model-chart-label"><span>평균 제곱 오차</span><span data-ui="bar-scale"></span></div>
-          <div class="model-quintile-chart" role="img" aria-label="분산 구간별 학습 오차" data-ui="bar-chart">
-            <div class="model-y-axis" aria-hidden="true" data-ui="bar-ticks"></div>
-            <div class="model-quintile-plot">
-              <div class="model-grid-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-              <div class="model-bar-groups" aria-hidden="true">${rangeLabels.map((range, q) => `
-                <div class="model-bar-group"><div class="model-bar-pair">
-                  <span class="model-bar cfm" data-bar="cfm-${q}"></span>
-                  <span class="model-bar oracle" data-bar="oracle-${q}"></span>
-                </div><span class="model-quintile-label">${range}</span></div>`).join("")}
-              </div>
-            </div>
-          </div>
-          <div class="model-low-high"><span>분산이 작은 표본</span><span>분산이 큰 표본</span></div>
-          <p class="model-missing-note" data-ui="quintile-note" role="status" hidden></p>
-          <details class="model-data-table"><summary>막대 수치</summary><div data-ui="primary-table"></div></details>
-        </section>
-        <section class="model-overlap-view" aria-labelledby="model-overlap-title">
-          <h3 id="model-overlap-title">큰 분산과 큰 오차가 겹치는 비율</h3>
-          <p>분산 상위 20% 중 오차도 상위 20%</p>
-          <div class="model-overlap-rows">${Object.entries(models).map(([name, label]) => `
-            <div class="model-overlap-row"><div class="model-overlap-reading"><span><i class="${name}"></i>${label}</span><strong data-ui="overlap-${name}">—</strong></div>
-              <div class="model-overlap-track" aria-hidden="true"><span class="model-overlap-fill ${name}" data-ui="overlap-bar-${name}"></span><i class="model-independence-line"></i></div>
-            </div>`).join("")}
-          </div>
-          <div class="model-overlap-axis" aria-hidden="true"><span>0%</span><span>20%</span><span>100%</span></div>
-          <p class="model-overlap-reference"><i></i>두 순위가 독립일 때 20%</p>
-          <p class="model-overlap-missing" data-ui="overlap-note" hidden>분산이 일정해 순위를 정의할 수 없다.</p>
-        </section>
+      <p class="model-support-note" title="각 prior의 격자 밀도 합 95%를 포함하는 영역">표시 범위의 확률질량 95% · 위치별 동일 비중</p>
+      <div class="model-overlap-pair" id="model-spatial" data-ui="spatial">
+        ${Object.entries(PRIORS).map(([prior, label]) => `
+          <figure class="model-overlap-panel">
+            <figcaption><h3>${label}</h3></figcaption>
+            <canvas class="model-overlap-map" data-ui="${prior}-map" tabindex="0" role="img" aria-label="${label}의 높은 분산과 큰 오차가 겹치는 영역. 클릭하거나 방향키로 위치를 선택한다."></canvas>
+            <div class="model-overlap-reading"><span>겹침</span><output data-ui="${prior}-overlap">—</output></div>
+            <p class="model-map-note" data-ui="${prior}-note" role="status" hidden></p>
+            <output class="model-point-reading" data-ui="${prior}-point" hidden></output>
+          </figure>`).join("")}
       </div>
-      <div class="model-primary-foot">
-        <p data-ui="sample-size"></p>
-        <details class="model-definition"><summary>학습 target: CFM <i>U</i> · Oracle <i>v</i><sup>∗</sup></summary>
-          <p><i>U</i> = <i>X</i><sub>1</sub> − <i>X</i><sub>0</sub>. <i>v</i><sup>∗</sup>(<i>x</i>, <i>t</i>) = 𝔼[<i>U</i> | <i>X</i><sub>t</sub> = <i>x</i>]. Oracle도 <i>v</i><sup>∗</sup>를 target으로 학습한 MLP이므로 오차가 남는다. 모든 오차는 ‖<i>v</i><sub>θ</sub> − <i>v</i><sup>∗</sup>‖².</p>
-        </details>
-      </div>
-      <details class="model-details" id="model-spatial" data-ui="spatial">
-        <summary><span>위치별 오차</span><span class="model-detail-hint">선택 좌표에서 비교</span></summary>
-        <div class="model-detail-body">
-          <div class="model-spatial-toolbar"><output class="model-coordinates" data-ui="coordinates"></output><span>지도 클릭 · 방향키로 위치 이동</span></div>
-          <div class="model-map-grid" data-ui="maps">
-            <figure class="plot-panel model-plot model-variance-plot">
-              <figcaption class="plot-heading"><strong>Conditional variance</strong><span class="model-map-kind">V(x, t)</span></figcaption>
-              <canvas data-ui="variance-map" class="model-square" tabindex="0" aria-label="선택한 prior의 variance 지도. 클릭하거나 방향키로 점을 선택한다."></canvas>
-              <div class="model-map-reading"><span>선택 위치의 분산</span><strong data-ui="variance-value">—</strong></div>
-              <div class="model-scale"><span>0</span><span class="model-ramp variance"></span><span data-ui="variance-max">—</span></div>
-            </figure>
-            <figure class="plot-panel model-plot">
-              <figcaption class="plot-heading"><strong>CFM</strong><span class="model-map-kind">Squared error</span></figcaption>
-              <canvas class="model-square" data-ui="cfm-map" tabindex="0" aria-label="CFM의 exact velocity에 대한 제곱 오차 지도. 클릭하거나 방향키로 점을 선택한다."></canvas>
-              <div class="model-map-reading"><span>선택 위치의 오차</span><strong data-ui="cfm-value">—</strong></div>
-              <div class="model-scale"><span>0</span><span class="model-ramp"></span><span data-ui="cfm-max">—</span></div>
-            </figure>
-            <figure class="plot-panel model-plot">
-              <figcaption class="plot-heading"><strong>Oracle baseline</strong><span class="model-map-kind">Squared error</span></figcaption>
-              <canvas class="model-square" data-ui="oracle-map" tabindex="0" aria-label="학습한 oracle baseline의 exact velocity에 대한 제곱 오차 지도. 클릭하거나 방향키로 점을 선택한다."></canvas>
-              <div class="model-map-reading"><span>선택 위치의 오차</span><strong data-ui="oracle-value">—</strong></div>
-              <div class="model-scale"><span>0</span><span class="model-ramp"></span><span data-ui="oracle-max">—</span></div>
-            </figure>
-          </div>
-          <div class="model-map-caption"><p data-ui="verdict" role="status"></p><p data-ui="map-method"></p></div>
-        </div>
-      </details>
-      <details class="model-details" data-ui="statistics">
-        <summary><span>학습 곡선·통계</span><span class="model-detail-hint">시점별 지표와 seed 비교</span></summary>
-        <div class="model-detail-body model-evaluation">
-          <div class="model-eval-bar"><p class="model-subtitle" data-ui="stat-sample-size"></p>
-            <div class="model-metric-inputs">
-              <label>평가 지표<select data-ui="metric">${Object.entries(metrics).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
-              <label data-ui="seed-label">학습 seed<select data-ui="seed"><option value="mean">Seed 평균</option></select></label>
-            </div>
-          </div>
-          <div class="model-eval-summary" data-ui="summary"></div>
-          <canvas class="model-line-chart" data-ui="curve" role="img" aria-label="평가 지표 곡선"></canvas>
-          <div data-ui="quintiles" hidden></div>
-          <p data-ui="method" class="model-method"></p>
-        </div>
-      </details>
+      <div class="model-map-foot"><p>높은 분산 영역 중 오차도 큰 비율</p><output data-ui="coordinates" hidden></output></div>
     </div>`;
-
-  const ui = Object.fromEntries([...host.querySelectorAll("[data-ui]")].map(el => [el.dataset.ui, el]));
-  const bars = Object.fromEntries([...host.querySelectorAll("[data-bar]")].map(el => [el.dataset.bar, el]));
-  let ctx, prior = "gmm", limitIndex, barLimit = 1;
-  host.style.setProperty("--model-cfm", modelColors.cfm);
-  host.style.setProperty("--model-oracle", modelColors.oracle);
-  const redraw = () => { if (ctx) render(ctx); };
-  for (const button of host.querySelectorAll("[data-prior]")) {
-    button.addEventListener("click", () => { prior = button.dataset.prior; redraw(); });
-  }
-  for (const button of host.querySelectorAll("[data-model-preset]")) {
-    button.addEventListener("click", () => {
-      if (!ctx?.modelIndex) return;
-      const t = Number(button.dataset.modelPreset);
-      const timeIndex = ctx.modelIndex.times.findIndex(value => Math.abs(value - t) < 1e-8);
-      if (timeIndex < 0) return;
-      prior = "gmm"; controls.setTime(timeIndex); redraw();
-    });
-  }
-  ui.metric.addEventListener("change", redraw);
-  ui.seed.addEventListener("change", redraw);
-  for (const detail of [ui.spatial, ui.statistics]) {
-    detail.addEventListener("toggle", () => { if (detail.open) redraw(); });
-  }
-
+  const ui = Object.fromEntries([...host.querySelectorAll("[data-ui]")].map(element => [element.dataset.ui, element]));
+  host.style.setProperty("--model-variance", PALETTE.variance); host.style.setProperty("--model-error", PALETTE.error);
+  host.style.setProperty("--model-overlap", PALETTE.overlap); host.style.setProperty("--model-support", PALETTE.support);
+  let state, model = "cfm", inspectPoint = false, layoutDirty = true;
+  let lastField, lastError, lastModel, lastPointKey, lastErrorMessage, lastTimeIndex;
+  let analyses = { gaussian: null, gmm: null };
+  const cache = new WeakMap();
+  const redraw = () => { if (state) render(state); };
+  for (const button of host.querySelectorAll("[data-model]")) button.addEventListener("click", () => { model = button.dataset.model; redraw(); });
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
-  for (const key of ["variance-map", "cfm-map", "oracle-map"]) {
-    const canvas = ui[key];
+  for (const prior of Object.keys(PRIORS)) {
+    const canvas = ui[`${prior}-map`];
     canvas.addEventListener("click", event => {
-      if (!ctx?.localIndex) return;
-      const point = hitPoint(canvas, event, ctx.localIndex.axis.length);
-      if (point) controls.setPoint(point);
+      if (!state?.localIndex) return;
+      const point = hitPoint(canvas, event, state.localIndex.axis.length);
+      if (point) { inspectPoint = true; controls.setPoint(point); redraw(); }
     });
     canvas.addEventListener("keydown", event => {
-      if (!ctx?.localIndex || !directions[event.key]) return;
-      event.preventDefault();
-      const [dx, dy] = directions[event.key], max = ctx.localIndex.axis.length - 1;
-      const clamp = value => Math.max(0, Math.min(max, value));
-      controls.setPoint({ ix: clamp(ctx.point.ix + dx), iy: clamp(ctx.point.iy + dy) });
+      if (!state?.localIndex || !directions[event.key]) return;
+      event.preventDefault(); inspectPoint = true;
+      const [dx, dy] = directions[event.key], max = state.localIndex.axis.length - 1, clip = value => Math.max(0, Math.min(max, value));
+      controls.setPoint({ ix: clip(state.point.ix + dx), iy: clip(state.point.iy + dy) }); redraw();
     });
   }
+  const observer = new ResizeObserver(() => { layoutDirty = true; redraw(); });
+  for (const prior of Object.keys(PRIORS)) observer.observe(ui[`${prior}-map`]);
 
-  // The primary view uses prior and time only. Spatial selection has no role in these held-out statistics.
-  function primaryView() {
-    const { modelIndex: index, time, timeIndex } = ctx, rows = index.metrics[prior];
-    if (limitIndex !== index) {
-      const values = Object.values(index.metrics).flatMap(p => Object.values(p).flatMap(m => m.flatMap(row => row.quintile_error))).filter(Number.isFinite);
-      barLimit = niceTop(Math.max(0, ...values)); limitIndex = index;
-      ui["bar-ticks"].replaceChildren(...[1, 2 / 3, 1 / 3, 0].map((part, i) => {
-        const tick = document.createElement("span"); tick.style.top = `${i * 100 / 3}%`; tick.textContent = axisNumber(part * barLimit); return tick;
-      }));
-    }
-    ui["bar-scale"].textContent = `0–${axisNumber(barLimit)} 고정`;
-    const missing = quintileNote(rows, timeIndex);
-    ui["quintile-note"].textContent = missing; ui["quintile-note"].hidden = !missing;
-    const descriptions = [];
-    for (const [name, label] of Object.entries(models)) {
-      const row = rows[name][timeIndex];
-      row.quintile_error.forEach((value, q) => {
-        const bar = bars[`${name}-${q}`], exists = Number.isFinite(value);
-        bar.style.height = exists ? `${100 * value / barLimit}%` : "0%";
-        bar.dataset.missing = String(!exists);
-        bar.title = `${label} · ${rangeLabels[q]}: ${number(value)}`;
-      });
-      descriptions.push(`${label}: ${row.quintile_error.map(value => number(value)).join(", ")}`);
-      const overlap = row.top20_overlap;
-      ui[`overlap-${name}`].textContent = percent(overlap);
-      ui[`overlap-bar-${name}`].style.width = Number.isFinite(overlap) ? `${overlap * 100}%` : "0%";
-      ui[`overlap-bar-${name}`].dataset.missing = String(!Number.isFinite(overlap));
-    }
-    ui["bar-chart"].setAttribute("aria-label", `${priors[prior]} t=${time.toFixed(2)}. 분산 분위 0–20, 20–40, 40–60, 60–80, 80–100% 순서. ${descriptions.join(". ")}${missing ? `. ${missing}` : ""}`);
-    ui["overlap-note"].hidden = Object.keys(models).some(name => Number.isFinite(rows[name][timeIndex].top20_overlap));
-    ui["primary-table"].replaceChildren(quintileTable(rows, timeIndex, time));
-    ui["sample-size"].textContent = `Held-out ${index.holdout_size.toLocaleString()}쌍 · ${index.seeds.length} seeds 평균`;
-    for (const button of host.querySelectorAll("[data-model-preset]")) {
-      button.setAttribute("aria-pressed", String(prior === "gmm" && Math.abs(time - Number(button.dataset.modelPreset)) < 1e-8));
-    }
-  }
-
-  function varianceMap() {
-    const { fieldFrame, localIndex, point } = ctx, field = fieldFrame?.[prior];
-    if (!field) {
-      clear(ui["variance-map"]); ui["variance-value"].textContent = "—"; ui["variance-max"].textContent = "—";
-      return;
-    }
-    const limit = Math.max(...fieldFrame.gaussian.variance, ...fieldFrame.gmm.variance) || 1;
-    const value = field.variance[point.iy * localIndex.axis.length + point.ix];
-    ui["variance-value"].textContent = number(value, 3);
-    ui["variance-max"].textContent = axisNumber(limit);
-    heatmap(ui["variance-map"], localIndex.axis, field.variance, { limit, point, color: priorColors[prior] });
-  }
-
-  function errorMaps() {
-    const { modelIndex, errorFrame, point } = ctx;
-    const comparison = errorFrame?.errors[prior], i = point.iy * modelIndex.axis.length + point.ix;
-    ui["map-method"].textContent = `오차 지도: ${modelIndex.seeds.length} seeds 평균 · 공통 색상 범위 · 상한 이상은 같은 색`;
-    for (const name of Object.keys(models)) {
-      const canvas = ui[`${name}-map`];
-      if (comparison) {
-        heatmap(canvas, modelIndex.axis, comparison[name], { limit: modelIndex.color_max, point, color: COLORS.gaussian });
-        ui[`${name}-value`].textContent = number(comparison[name][i]);
-      } else {
-        clear(canvas); ui[`${name}-value`].textContent = "—";
+  function prepare() {
+    const { fieldFrame, errorFrame, localIndex } = state;
+    if (!fieldFrame || !errorFrame) return { gaussian: null, gmm: null };
+    let perError = cache.get(fieldFrame);
+    if (!perError) { perError = new WeakMap(); cache.set(fieldFrame, perError); }
+    let perModel = perError.get(errorFrame);
+    if (!perModel) { perModel = {}; perError.set(errorFrame, perModel); }
+    if (!perModel[model]) {
+      perModel[model] = {};
+      for (const prior of Object.keys(PRIORS)) {
+        const field = fieldFrame[prior], analysis = spatialOverlap(field.density, field.variance, errorFrame.errors[prior][model]);
+        if (analysis) {
+          const n = localIndex.axis.length;
+          analysis.raster = raster(analysis, n);
+          analysis.supportBoundary = boundary(analysis.support, n);
+          analysis.varianceBoundary = boundary(analysis.highV, n);
+          analysis.errorBoundary = boundary(analysis.highE, n);
+        }
+        perModel[model][prior] = analysis;
       }
-      ui[`${name}-max`].textContent = `≥ ${number(modelIndex.color_max, 3)}`;
     }
-    if (!comparison) {
-      ui.verdict.textContent = ctx.error ? "오차 지도를 읽지 못했다." : "오차 지도 로딩 중…";
-      return;
-    }
-    const cfm = comparison.cfm[i], oracle = comparison.oracle[i];
-    ui.verdict.textContent = cfm === oracle ? "선택 위치: 두 모델의 오차가 같다." :
-      `선택 위치: ${models[cfm > oracle ? "cfm" : "oracle"]}의 오차가 더 크다.`;
+    return perModel[model];
   }
-
-  function evaluation() {
-    const { modelIndex: index, time, timeIndex } = ctx;
-    const stat = ui.metric.value, isHistory = stat === "history", isQuintile = stat === "quintile";
-    const rows = index.metrics[prior], seeds = index.seeds;
-    if (ui.seed.options.length === 1) for (const seed of seeds) ui.seed.add(new Option(String(seed), String(seed)));
-    ui["seed-label"].hidden = !isHistory; ui.curve.hidden = isQuintile; ui.quintiles.hidden = !isQuintile;
-    ui["stat-sample-size"].textContent = `${priors[prior]} · Held-out ${index.holdout_size.toLocaleString()}쌍`;
-    ui.method.textContent = measureText[stat]; ui.summary.replaceChildren();
-    const readout = (label, value, color, note = "", dashed = false) => {
-      const item = document.createElement("div"), caption = document.createElement("span"), val = document.createElement("strong");
-      item.className = "model-stat";
-      const marker = document.createElement("i"); marker.style.borderColor = color;
-      if (dashed) marker.style.borderTopStyle = "dashed";
-      caption.append(marker, document.createTextNode(label)); val.textContent = value; item.append(caption, val);
-      if (note) { const small = document.createElement("small"); small.textContent = note; item.append(small); }
-      ui.summary.append(item);
-    };
-    if (isQuintile) {
-      ui.quintiles.replaceChildren(quintileTable(rows, timeIndex, time));
-      const note = quintileNote(rows, timeIndex);
-      if (note) ui.method.textContent += ` ${note}`;
-      return;
-    }
-
-    let x = index.times, series, selected = time, formatY = axisNumber, reference, yDomain;
-    let yLabel, xLabel = "t", formatValue = value => number(value, 4);
-    if (isHistory) {
-      const history = index.training_history;
-      x = history.epochs; xLabel = "epoch"; yLabel = "error"; selected = undefined;
-      const chosen = ui.seed.value === "mean" ? seeds : [Number(ui.seed.value)];
-      series = Object.entries(models).map(([name, label]) => {
-        const values = x.map((_, epoch) => chosen.reduce((sum, seed) => sum + history.mean_error[prior][seed][name][epoch], 0) / chosen.length);
-        readout(label, number(values.at(-1)), modelColors[name], `epoch ${x.at(-1)}`, name === "oracle");
-        return { values: values.map(v => Math.log10(Math.max(1e-14, v))), color: modelColors[name], dashed: name === "oracle" };
-      });
-      const all = series.flatMap(s => s.values);
-      yDomain = [Math.floor(Math.min(...all)), Math.ceil(Math.max(...all))];
-      if (yDomain[0] === yDomain[1]) yDomain[1] += 1;
-      formatY = value => axisNumber(10 ** value);
-    } else if (stat === "variance") {
-      const values = index.heldout_mean_variance[prior], color = priorColors[prior];
-      series = [{ values, color }]; yLabel = "V";
-      readout("평균 V", number(values[timeIndex], 3), color, `t = ${time.toFixed(2)}`);
-    } else {
-      const key = { overlap: "top20_overlap", error: "mean_error", spearman: "spearman" }[stat];
-      yLabel = { overlap: "overlap", error: "error", spearman: "ρ" }[stat];
-      if (stat === "overlap") { formatValue = percent; formatY = value => Math.round(100 * value) + "%"; yDomain = [0, 1]; reference = .2; }
-      if (stat === "spearman") { yDomain = [-1, 1]; reference = 0; }
-      series = Object.entries(models).map(([name, label]) => {
-        const values = rows[name].map(row => row[key]);
-        const note = stat === "error" ? `± ${number(rows[name][timeIndex].sd_error)} · seed SD` : `t = ${time.toFixed(2)}`;
-        readout(label, formatValue(values[timeIndex]), modelColors[name], note, name === "oracle");
-        return { values, color: modelColors[name], dashed: name === "oracle" };
-      });
-      if (rows.cfm[timeIndex][key] == null) ui.method.textContent += " 이 시점은 V가 일정해 순위가 정의되지 않는다.";
-    }
-    ui.curve.setAttribute("aria-label", `${priors[prior]}의 ${metrics[stat]}. ${ui.method.textContent}`);
-    lineChart(ui.curve, { x, series, selected, xLabel, yLabel, yDomain, reference, formatY });
-  }
-
   function render(next) {
-    ctx = next;
-    if (!ctx?.localIndex || !ctx.modelIndex || !ctx.point) return;
-    for (const button of host.querySelectorAll("[data-prior]")) button.setAttribute("aria-pressed", String(button.dataset.prior === prior));
-    host.style.setProperty("--model-prior", priorColors[prior]);
-    ui.coordinates.textContent = `${priors[prior]} · ${coordinate(ctx.localIndex.axis, ctx.point, ctx.time)}`;
-    ui.maps.setAttribute("aria-busy", String(!ctx.fieldFrame || !ctx.errorFrame));
-    primaryView();
-    if (ui.spatial.open) { varianceMap(); errorMaps(); }
-    if (ui.statistics.open) evaluation();
+    state = next;
+    if (!state?.localIndex || !state.modelIndex || !state.point) return;
+    const changed = lastField !== state.fieldFrame || lastError !== state.errorFrame || lastModel !== model ||
+      lastErrorMessage !== state.error || lastTimeIndex !== state.timeIndex;
+    const pointKey = inspectPoint ? `${state.point.ix}/${state.point.iy}` : "none";
+    if (!changed && !layoutDirty && pointKey === lastPointKey) return;
+    if (changed) {
+      analyses = prepare();
+      for (const button of host.querySelectorAll("[data-model]")) button.setAttribute("aria-pressed", String(button.dataset.model === model));
+      ui.spatial.setAttribute("aria-busy", String(!state.fieldFrame || !state.errorFrame));
+      for (const prior of Object.keys(PRIORS)) {
+        const data = analyses[prior], output = ui[`${prior}-overlap`], note = ui[`${prior}-note`];
+        output.textContent = data ? percent(data.overlap) : "—";
+        note.textContent = data?.note || (state.error ? "지도를 불러오지 못했다." : !data ? "데이터 불러오는 중…" : "");
+        note.hidden = !note.textContent;
+        output.dataset.supportCount = data?.supportCount ?? ""; output.dataset.varianceCount = data?.varianceCount ?? "";
+        output.dataset.errorCount = data?.errorCount ?? ""; output.dataset.overlapCount = data?.overlapCount ?? "";
+        output.setAttribute("aria-label", data ? `${PRIORS[prior]}: 높은 분산 ${data.varianceCount}개 위치 중 큰 오차와 겹치는 위치 ${data.overlapCount}개. 겹침 ${percent(data.overlap)}. ${data.note}` : "불러오는 중");
+        ui[`${prior}-map`].setAttribute("aria-label", `${PRIORS[prior]} · ${MODEL_NAMES[model]} · t=${state.time.toFixed(2)}. 분포의 95% 영역 안에서 높은 분산과 큰 오차를 비교. 겹침 ${data ? percent(data.overlap) : "—"}. 클릭하거나 방향키로 위치를 선택한다.`);
+      }
+    }
+    for (const prior of Object.keys(PRIORS)) {
+      const data = analyses[prior];
+      drawMap(ui[`${prior}-map`], state.localIndex.axis, data, inspectPoint ? state.point : null, state.error ? "데이터를 읽지 못했습니다" : "불러오는 중…");
+      const pointReadout = ui[`${prior}-point`]; pointReadout.hidden = !inspectPoint;
+      if (inspectPoint) {
+        const i = state.point.iy * state.localIndex.axis.length + state.point.ix;
+        pointReadout.textContent = !data ? "—" : !data.support[i] ? "선택한 점은 비교 영역 밖" :
+          `선택한 점 · 분산 ${number(state.fieldFrame[prior].variance[i])} · 오차 ${number(state.errorFrame.errors[prior][model][i])}`;
+      }
+    }
+    ui.coordinates.hidden = !inspectPoint;
+    if (inspectPoint) ui.coordinates.textContent = `x = (${state.localIndex.axis[state.point.ix]}, ${state.localIndex.axis[state.point.iy]})`;
+    lastField = state.fieldFrame; lastError = state.errorFrame; lastModel = model; lastPointKey = pointKey;
+    lastErrorMessage = state.error; lastTimeIndex = state.timeIndex; layoutDirty = false;
   }
-  function openSpatial() {
-    ui.spatial.open = true;
-    redraw();
-    return ui.spatial;
-  }
+  function openSpatial() { inspectPoint = true; redraw(); return ui.spatial; }
   return { render, openSpatial };
 }

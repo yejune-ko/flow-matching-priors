@@ -1,5 +1,5 @@
-import { COLORS } from "./theme.js";
-import { scatter } from "./plots.js";
+import { COLORS } from "./theme.js?v=spatial-overlap-1";
+import { scatter } from "./plots.js?v=spatial-overlap-1";
 
 // Independent Gaussian mixture interpolation on the experiment grid.
 const contourCache = new WeakMap();
@@ -53,8 +53,8 @@ function contourSegments(axis,values,level){
     }
     if(hits.length===2)out.push(hits);
     else if(hits.length===4){
-      const high=(pts[0][2]+pts[1][2]+pts[2][2]+pts[3][2])/4>=level;
-      if(high===(pts[0][2]>=level))out.push([hits[0],hits[1]],[hits[2],hits[3]]);
+      const [a,b,c,d]=pts.map(p=>p[2]-level);
+      if(a*c-b*d>=0)out.push([hits[0],hits[1]],[hits[2],hits[3]]);
       else out.push([hits[0],hits[3]],[hits[1],hits[2]]);
     }
   }
@@ -75,14 +75,14 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
   const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
   function stroke(a,b,c,width=1){ctx.strokeStyle=c;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
   function polygon(ps,fill,line){ctx.beginPath();ps.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(line){ctx.strokeStyle=line;ctx.lineWidth=.55;ctx.stroke();}}
-  function label(s,p,dx=0,dy=0,align="center"){ctx.fillStyle="#56594e";ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillText(s,p.x+dx,p.y+dy);}
-  const floor=[[lo,lo],[hi,lo],[hi,hi],[lo,hi]].map(([x,y])=>P(x,y,0));polygon(floor,"#f5f6f1","#c8ccbe");
-  for(let k=0;k<=4;k++){const q=lo+(hi-lo)*k/4;stroke(P(q,lo,0),P(q,hi,0),"#dfe2d7",.65);stroke(P(lo,q,0),P(hi,q,0),"#dfe2d7",.65);}
+  function label(s,p,dx=0,dy=0,align="center"){ctx.fillStyle="#52606d";ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillText(s,p.x+dx,p.y+dy);}
+  const floor=[[lo,lo],[hi,lo],[hi,hi],[lo,hi]].map(([x,y])=>P(x,y,0));polygon(floor,"#f6f7f9","#c3cbd3");
+  for(let k=0;k<=4;k++){const q=lo+(hi-lo)*k/4;stroke(P(q,lo,0),P(q,hi,0),"#e0e5eb",.65);stroke(P(lo,q,0),P(hi,q,0),"#e0e5eb",.65);}
   function drawContours(onTop){
     for(const {level,segments} of getContours(axis,values,zMax)){
       ctx.beginPath();
       for(const [a,b] of segments){const u=P(a[0],a[1],onTop?level:0),v=P(b[0],b[1],onTop?level:0);ctx.moveTo(u.x,u.y);ctx.lineTo(v.x,v.y);}
-      if(onTop){ctx.strokeStyle="#fafbf7";ctx.lineWidth=1.25;ctx.stroke();}
+      if(onTop){ctx.strokeStyle="#ffffff";ctx.lineWidth=1.25;ctx.stroke();}
       else{ctx.strokeStyle=color;ctx.globalAlpha=.72;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;}
     }
   }
@@ -105,11 +105,11 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
     if(cell.mesh&&!top){ctx.globalAlpha=.12;stroke(cell.ps[0],cell.ps[1],color,.5);stroke(cell.ps[0],cell.ps[3],color,.5);ctx.globalAlpha=1;}
   }
   if(contours&&top)drawContours(true);
-  ctx.font=(width<360?10:11)+"px ui-monospace, Consolas, monospace";
+  ctx.font=(width<360?12:13)+"px ui-monospace, Consolas, monospace";
   const candidates=[[lo,lo],[lo,hi],[hi,lo],[hi,hi]].map(([x,y])=>({x,y,p:P(x,y,0)}));
   const front=candidates.reduce((a,b)=>a.p.y>b.p.y?a:b),xEdgeY=front.y,yEdgeX=front.x;
   const xa=P(lo,xEdgeY,0),xb=P(hi,xEdgeY,0),ya=P(yEdgeX,lo,0),yb=P(yEdgeX,hi,0);
-  stroke(xa,xb,"#9da291",.9);stroke(ya,yb,"#9da291",.9);
+  stroke(xa,xb,"#9aa5b1",.9);stroke(ya,yb,"#9aa5b1",.9);
   const center=P((lo+hi)/2,(lo+hi)/2,0);
   function outward(a,b){const vx=(a.x+b.x)/2-center.x,vy=(a.y+b.y)/2-center.y,len=Math.hypot(vx,vy)||1;return [vx/len,vy/len];}
   const xd=outward(xa,xb),yd=outward(ya,yb);
@@ -121,9 +121,9 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
   label("x₂",P(yEdgeX,(lo+hi)/2,0),yd[0]*28,yd[1]*28);
   if(!top){
     const left=candidates.reduce((a,b)=>a.p.x<b.p.x?a:b),base=P(left.x,left.y,0),end=P(left.x,left.y,zMax);
-    stroke(base,end,"#9da291",.9);
-    for(const z of [0,zMax/2,zMax]){const p=P(left.x,left.y,z);stroke({x:p.x-4,y:p.y},p,"#9da291",.9);label(z===0?"0":z.toFixed(2),p,-7,0,"right");}
-    label("pₜ(x)",end,-3,-14,"left");
+    stroke(base,end,"#9aa5b1",.9);
+    for(const z of [0,zMax/2,zMax]){const p=P(left.x,left.y,z);stroke({x:p.x-4,y:p.y},p,"#9aa5b1",.9);label(z===0?"0":z.toFixed(2),p,-7,0,"right");}
+    label("density",end,-3,-14,"left");
   }
 }
 
@@ -137,7 +137,7 @@ export function createPriorView(host){
     for(const b of host.querySelectorAll("[data-prior-view]"))b.setAttribute("aria-pressed",String(b.dataset.priorView===mode));
     for(const b of host.querySelectorAll("[data-camera]"))b.setAttribute("aria-pressed",String(b.dataset.camera===view));
     $("#prior-camera").hidden=mode!=="density";
-    $("#prior-axis-note").textContent=mode==="density"?"공통 x₁, x₂, density 축 · 회전 연동":"동일 target 표본 · 400쌍";
+    $("#prior-axis-note").textContent=mode==="density"?"두 그래프는 같은 축척":"같은 target 표본";
     $("#prior-contour-label").textContent=mode==="density"?"등고선":"밀도 등고선";
     for(const {canvas} of canvases)canvas.tabIndex=mode==="density"?0:-1;
   }

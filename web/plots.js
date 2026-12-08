@@ -1,4 +1,4 @@
-import { COLORS } from "./theme.js";
+import { COLORS } from "./theme.js?v=spatial-overlap-1";
 const { gaussian: GRAPHITE, gmm: OLIVE, ink: INK, paper: PAPER } = COLORS;
 const MONO = '"SFMono-Regular", Consolas, monospace';
 const contoursByField = new WeakMap();
@@ -14,7 +14,7 @@ function surface(canvas) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  ctx.font = `${width < 250 ? 10 : 11}px ${MONO}`;
+  ctx.font = `${width < 250 ? 11 : 13}px ${MONO}`;
   ctx.textBaseline = "middle";
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -59,26 +59,26 @@ function axisLayer(p, grid = false, names = ["x", "y"]) {
   const { ctx, left, top, right, bottom, side, min, max, x, y } = p;
   const count = side < 145 ? 2 : 4;
   ctx.save();
-  ctx.fillStyle = "#6b6e63";
+  ctx.fillStyle = "#52606d";
   for (let k = 0; k <= count; k++) {
     const value = min + k * (max - min) / count;
     if (grid && k && k < count) {
-      ctx.strokeStyle = Math.abs(value) < 1e-10 ? "#c2c5b9" : "#e8eae1";
+      ctx.strokeStyle = Math.abs(value) < 1e-10 ? "#bdc5cd" : "#e8ebf0";
       ctx.lineWidth = Math.abs(value) < 1e-10 ? .9 : .65;
       ctx.setLineDash(Math.abs(value) < 1e-10 ? [3, 3] : []);
       line(ctx, x(value), top, x(value), bottom);
       line(ctx, left, y(value), right, y(value));
     }
     ctx.setLineDash([]);
-    ctx.strokeStyle = "#bfc3b4"; ctx.lineWidth = .75;
+    ctx.strokeStyle = "#aab4bf"; ctx.lineWidth = .75;
     line(ctx, x(value), bottom, x(value), bottom + 3);
     line(ctx, left - 3, y(value), left, y(value));
     ctx.textAlign = "center"; ctx.fillText(numberText(value), x(value), bottom + 12);
     ctx.textAlign = "right"; ctx.fillText(numberText(value), left - 6, y(value));
   }
-  ctx.strokeStyle = "#dcded4"; ctx.lineWidth = .8;
+  ctx.strokeStyle = "#d6dbe1"; ctx.lineWidth = .8;
   ctx.strokeRect(left, top, side, side);
-  ctx.font = `italic 11px Georgia, serif`; ctx.fillStyle = "#6b6e63";
+  ctx.font = `italic 13px Georgia, serif`; ctx.fillStyle = "#52606d";
   ctx.textAlign = "left"; ctx.fillText(names[0], right + 6, bottom + 1);
   ctx.textAlign = "left"; ctx.fillText(names[1], left + 2, top - 7);
   ctx.restore();
@@ -224,8 +224,8 @@ function cursor(p, x, y) {
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, 4.4, 0, 2 * Math.PI);
   ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 4.4; ctx.stroke();
-  ctx.strokeStyle = "#25261f"; ctx.lineWidth = 1.8; ctx.stroke();
-  ctx.fillStyle = "#25261f"; ctx.beginPath(); ctx.arc(x, y, 1.25, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#18232d"; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = "#18232d"; ctx.beginPath(); ctx.arc(x, y, 1.25, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
@@ -252,6 +252,7 @@ export function heatmap(canvas, axis, values, options = {}) {
   ctx.restore();
   axisLayer(p);
   if (point) cursor(p, p.x(axis[point.ix]), p.y(axis[point.iy]));
+  return p;
 }
 
 export function hitPoint(canvas, event, n) {
@@ -309,7 +310,7 @@ export function lineChart(canvas, options) {
   const right = width - 13, top = yLabel ? 27 : 12, bottom = height - (xLabel ? 36 : 23);
   const x = v => left + (right - left) * (v - xMin) / (xMax - xMin || 1);
   const y = v => bottom - (bottom - top) * (v - yMin) / (yMax - yMin || 1);
-  ctx.save(); ctx.fillStyle = "#6b6e63";
+  ctx.save(); ctx.fillStyle = "#52606d";
   for (let i = 0; i <= 4; i++) {
     const v = yMin + (yMax - yMin) * i / 4;
     ctx.strokeStyle = "#e3e6da"; ctx.lineWidth = .75;

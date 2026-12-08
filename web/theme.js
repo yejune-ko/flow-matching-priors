@@ -1,4 +1,5 @@
 export const COLORS = Object.freeze({
-  gaussian: "#45463f", gmm: "#7d8c28", ink: "#25261f", paper: "#fafbf7",
-  accent: "#c4d45b", muted: "#6b6e63", line: "#dcded4", oracle: "#7d8c28",
+  gaussian: "#4b5563", gmm: "#6d28d9", ink: "#18232d", paper: "#ffffff",
+  accent: "#6d28d9", muted: "#52606d", line: "#d6dbe1", oracle: "#007b79",
+  highVariance: "#6d28d9", highError: "#d97706", overlap: "#18232d", support: "#e8ebf0",
 });
