@@ -111,7 +111,7 @@ export function createPlaybackData() {
     worker.postMessage({ type: "focus", index, errors, ahead });
   }
   return {
-    async init(manifestURL = new URL("../data/playback/index.json.gz", import.meta.url)) {
+    async init(manifestURL) {
       const url = new URL(manifestURL, globalThis.location?.href || import.meta.url).href;
       manifest = await request({ type: "init", url });
       const pairs = Object.values(manifest.pair_order).reduce((sum, entries) => sum + entries.length, 0);

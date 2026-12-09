@@ -2,7 +2,7 @@ import { drawHero } from "./hero.js?v=compact-analysis-1";
 import { createPriorView } from "./prior-density.js?v=talk-focus-1";
 import { createFieldScene } from "./field-scene.js?v=talk-focus-1";
 import { createModelScene } from "./model-scene.js?v=talk-focus-1";
-import { createPlaybackData } from "./playback-data.js?v=compact-analysis-1";
+import { createPlaybackData } from "./playback-data.js?v=site-final-1";
 import { PRESENTATION_MOMENTS } from "./presentation-moments.js?v=talk-focus-1";
 
 const byId = id => document.getElementById(id);

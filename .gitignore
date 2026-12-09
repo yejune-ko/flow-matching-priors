@@ -1,16 +1,4 @@
+.DS_Store
+Thumbs.db
 __pycache__/
 *.py[cod]
-
-# New target research grids and endpoint arrays are reproducible locally.
-/data/targets/*/prior_comparison/samples.npz
-/data/targets/*/local_variance/
-/data/targets/*/learned_errors/frames/
-/data/targets/*/learned_errors/models.pt
-/data/targets/*/playback/index.json.gz
-
-# Revised experiments retain only reproducible published data and split checkpoints.
-/data/retrained/*/prior_comparison/samples.npz
-/data/retrained/*/local_variance/
-/data/retrained/*/learned_errors/frames/
-/data/retrained/*/learned_errors/models.pt
-/data/retrained/*/playback/index.json.gz
