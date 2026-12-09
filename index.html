@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="Gaussian과 GMM prior에 따른 분포 변화, 국소 속도 분산, 학습 오차를 비교하는 Flow Matching 실험.">
   <title>Prior / Flow — Flow Matching의 prior 비교</title>
-  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=surface-context-1">
-  <link rel="stylesheet" href="./web/style.css?v=surface-context-1">
-  <link rel="stylesheet" href="./web/field-scene.css?v=surface-context-1">
-  <link rel="stylesheet" href="./web/model-scene.css?v=surface-context-1">
-  <link rel="stylesheet" href="./web/prior-density.css?v=surface-context-1">
-  <link rel="stylesheet" href="./web/spatial-surface.css?v=surface-context-1">
-  <script type="module" src="./web/main.js?v=fixed-context-1"></script>
+  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=readable-pin-1">
+  <link rel="stylesheet" href="./web/style.css?v=readable-pin-1">
+  <link rel="stylesheet" href="./web/field-scene.css?v=readable-pin-1">
+  <link rel="stylesheet" href="./web/model-scene.css?v=readable-pin-1">
+  <link rel="stylesheet" href="./web/prior-density.css?v=readable-pin-1">
+  <link rel="stylesheet" href="./web/spatial-surface.css?v=readable-pin-1">
+  <script type="module" src="./web/main.js?v=readable-pin-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#priors">실험으로 이동</a>
@@ -41,7 +41,7 @@
     <div class="container"><p class="app-status" role="status" id="app-status">데이터를 불러오는 중…</p></div>
     <noscript><p class="container no-script">실험 조작에는 JavaScript가 필요합니다. <a href="https://github.com/yejune-ko/flow-matching-priors/blob/main/README.md">실험 설명 읽기</a></p></noscript>
     <section class="experiment container" id="priors" aria-labelledby="priors-title">
-      <div class="section-heading"><h2 id="priors-title">분포의 변화</h2><div class="section-description"><p>높이로 보는 확률 밀도.</p></div></div>
+      <div class="section-heading"><h2 id="priors-title">분포의 변화</h2><div class="section-description"><p>높이: 확률 밀도</p></div></div>
       <div class="experiment-toolbar"><div class="time-control" data-time-control="priors"></div></div>
       <div class="prior-controls">
         <div class="prior-control-left">
@@ -50,7 +50,7 @@
         </div>
         <div class="prior-control-right"><label class="switch-label"><input type="checkbox" id="contours" checked><span class="switch" aria-hidden="true"></span><span id="prior-contour-label">등고선</span></label></div>
       </div>
-      <div class="prior-axis-note"><span id="prior-axis-note">두 그래프는 같은 축척</span><span id="prior-z-range"></span></div>
+      <div class="prior-axis-note"><span id="prior-axis-note">같은 축척</span><span id="prior-z-range"></span></div>
       <div class="plot-pair prior-plots">
         <figure class="plot-panel scatter-panel gaussian"><figcaption class="plot-heading"><strong><i class="series-dot graphite"></i>Gaussian</strong></figcaption><canvas id="scatter-gaussian" role="img" aria-label="Gaussian prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
         <figure class="plot-panel scatter-panel gmm"><figcaption class="plot-heading"><strong><i class="series-dot olive"></i>GMM</strong></figcaption><canvas id="scatter-gmm" role="img" aria-label="GMM prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
@@ -59,13 +59,13 @@
     </section>
     <div class="section-wash">
       <section class="experiment container" id="field" aria-labelledby="field-title">
-        <div class="section-heading"><h2 id="field-title">속도의 방향과 분산</h2><div class="section-description"><p>마우스를 움직여, 같은 위치를 지나는 경로를 비교합니다.</p></div></div>
+        <div class="section-heading"><h2 id="field-title">속도의 방향과 분산</h2></div>
         <div class="experiment-toolbar"><div class="time-control" data-time-control="field"></div></div>
         <div id="scene-field"></div>
       </section>
     </div>
     <section class="experiment container" id="model" aria-labelledby="model-title">
-      <div class="section-heading"><h2 id="model-title">분산과 오차의 겹침</h2><div class="section-description"><p>분산이 높은 곳에 오차도 클까?</p></div></div>
+      <div class="section-heading"><h2 id="model-title">분산과 오차의 겹침</h2></div>
       <div class="experiment-toolbar"><div class="time-control" data-time-control="model"></div></div>
       <div id="scene-model"></div>
     </section>

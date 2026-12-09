@@ -1,5 +1,5 @@
-import { COLORS } from "./theme.js?v=surface-context-1";
-import { scatter } from "./plots.js?v=surface-context-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=readable-pin-1";
+import { scatter } from "./plots.js?v=readable-pin-1";
 
 // Independent Gaussian mixture interpolation on the experiment grid.
 const contourCache = new WeakMap();
@@ -105,7 +105,7 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
     if(cell.mesh&&!top){ctx.globalAlpha=.12;stroke(cell.ps[0],cell.ps[1],color,.5);stroke(cell.ps[0],cell.ps[3],color,.5);ctx.globalAlpha=1;}
   }
   if(contours&&top)drawContours(true);
-  ctx.font=(width<360?12:13)+"px ui-monospace, Consolas, monospace";
+  ctx.font=`500 14px ${FONT_FAMILY}`;
   const candidates=[[lo,lo],[lo,hi],[hi,lo],[hi,hi]].map(([x,y])=>({x,y,p:P(x,y,0)}));
   const front=candidates.reduce((a,b)=>a.p.y>b.p.y?a:b),xEdgeY=front.y,yEdgeX=front.x;
   const xa=P(lo,xEdgeY,0),xb=P(hi,xEdgeY,0),ya=P(yEdgeX,lo,0),yb=P(yEdgeX,hi,0);
@@ -114,7 +114,8 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
   function outward(a,b){const vx=(a.x+b.x)/2-center.x,vy=(a.y+b.y)/2-center.y,len=Math.hypot(vx,vy)||1;return [vx/len,vy/len];}
   const xd=outward(xa,xb),yd=outward(ya,yb);
   for(const q of [lo,(lo+hi)/2,hi]){
-    label(String(q),P(q,xEdgeY,0),xd[0]*12,xd[1]*12);
+    // Keep one label at the shared front corner, as in the variance maps.
+    if(q!==front.x)label(String(q),P(q,xEdgeY,0),xd[0]*12,xd[1]*12);
     label(String(q),P(yEdgeX,q,0),yd[0]*12,yd[1]*12);
   }
   label("x₁",P((lo+hi)/2,xEdgeY,0),xd[0]*28,xd[1]*28);
@@ -122,8 +123,8 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
   if(!top){
     const left=candidates.reduce((a,b)=>a.p.x<b.p.x?a:b),base=P(left.x,left.y,0),end=P(left.x,left.y,zMax);
     stroke(base,end,"#9aa5b1",.9);
-    for(const z of [0,zMax/2,zMax]){const p=P(left.x,left.y,z);stroke({x:p.x-4,y:p.y},p,"#9aa5b1",.9);label(z===0?"0":z.toFixed(2),p,-7,0,"right");}
-    label("density",end,-3,-14,"left");
+    for(const z of [0,zMax/2,zMax]){const p=P(left.x,left.y,z);stroke({x:p.x-4,y:p.y},p,"#9aa5b1",.9);label(z===0?"0":z.toFixed(2),p,-7,z===0?-11:0,"right");}
+    label("밀도",end,-3,-14,"left");
   }
 }
 
@@ -137,7 +138,7 @@ export function createPriorView(host){
     for(const b of host.querySelectorAll("[data-prior-view]"))b.setAttribute("aria-pressed",String(b.dataset.priorView===mode));
     for(const b of host.querySelectorAll("[data-camera]"))b.setAttribute("aria-pressed",String(b.dataset.camera===view));
     $("#prior-camera").hidden=mode!=="density";
-    $("#prior-axis-note").textContent=mode==="density"?"두 그래프는 같은 축척":"같은 target 표본";
+    $("#prior-axis-note").textContent=mode==="density"?"같은 축척":"같은 목표 표본";
     $("#prior-contour-label").textContent=mode==="density"?"등고선":"밀도 등고선";
     for(const {canvas} of canvases)canvas.tabIndex=mode==="density"?0:-1;
   }
@@ -152,6 +153,7 @@ export function createPriorView(host){
     canvas.addEventListener("keydown",e=>{if(mode!=="density")return;const moves={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,12],ArrowDown:[0,-12]};if(moves[e.key]){e.preventDefault();rotate(...moves[e.key]);}else if(e.key==="Home"){e.preventDefault();view="iso";camera={...presets.iso};sync();schedule();}});
   }
   sync();
+  if(document.fonts?.ready)document.fonts.ready.then(()=>{lastKey="";schedule();});
   function render(state){
     current=state;if(!state.setup||!state.localIndex)return;
     if(lastSetup!==state.setup){cache=makeDensityCache(state.setup,state.localIndex);lastSetup=state.setup;lastKey="";}
@@ -160,7 +162,7 @@ export function createPriorView(host){
     if(key===lastKey)return;lastKey=key;
     for(const {prior,canvas} of canvases){
       const name=prior==="gaussian"?"Gaussian":"GMM",values=density[prior];
-      canvas.setAttribute("aria-label",mode==="density"?name+" density, t="+state.time.toFixed(2)+". 드래그 또는 방향키로 두 그래프 회전":name+" 선형 보간 표본, t="+state.time.toFixed(2));
+      canvas.setAttribute("aria-label",mode==="density"?name+" 확률 밀도, t="+state.time.toFixed(2)+". 드래그 또는 방향키로 두 그래프 회전":name+" 선형 보간 표본, t="+state.time.toFixed(2));
       if(mode==="density")drawDensity(canvas,axis,values,cache.zMax,COLORS[prior],camera,contours,dpr);
       else scatter(canvas,axis,state.setup.samples[prior],state.time,COLORS[prior],{density:contours?values:null});
     }

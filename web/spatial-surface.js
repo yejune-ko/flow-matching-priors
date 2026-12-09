@@ -1,8 +1,7 @@
-import { COLORS } from "./theme.js?v=surface-context-1";
-import { createCanvasSurface } from "./canvas-surface.js?v=surface-context-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=readable-pin-1";
+import { createCanvasSurface } from "./canvas-surface.js?v=readable-pin-1";
 
 const preparedFields = new WeakMap();
-const MONO = 'ui-monospace, "SFMono-Regular", Consolas, monospace';
 const DEFAULT_CAMERA = { az: -.72, el: .7 };
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -184,7 +183,7 @@ function floorLayer(ctx, frame) {
 }
 function axes(ctx, frame, limit) {
   const { project: P, lo, hi, mode, left, right, top, bottom } = frame;
-  ctx.font = `12px ${MONO}`; ctx.fillStyle = COLORS.muted; ctx.textBaseline = "middle";
+  ctx.font = `500 14px ${FONT_FAMILY}`; ctx.fillStyle = COLORS.muted; ctx.textBaseline = "middle";
   const text = (s, p, dx = 0, dy = 0, align = "center") => { ctx.textAlign = align; ctx.fillText(s, p.x + dx, p.y + dy); };
   if (mode === "flat") {
     ctx.strokeStyle = COLORS.line; ctx.lineWidth = 1; ctx.strokeRect(left, top, right - left, bottom - top);
@@ -209,7 +208,7 @@ function axes(ctx, frame, limit) {
   const zCorner = candidates.reduce((a, b) => a.p.x < b.p.x ? a : b), a = P(zCorner.x, zCorner.y, 0), b = P(zCorner.x, zCorner.y, limit);
   stroke(ctx, a, b, "#8d9baa", 1);
   for (const q of [0, limit / 2, limit]) { const p = P(zCorner.x, zCorner.y, q); stroke(ctx, { x: p.x - 4, y: p.y }, p, "#8d9baa"); text(String(q), p, -7, q === 0 ? -9 : 0, "right"); }
-  text("variance", b, -2, -15, "left");
+  text("분산", b, -2, -16, "left");
 }
 function cursor(ctx, frame, spec) {
   if (!spec.point || !spec.values) return;
@@ -265,7 +264,7 @@ export function createSpatialSurface(host, options = {}) {
     const ready = spec.values && (spec.kind !== "overlap" || spec.analysis);
     if (!ready) {
       bg.clearRect(0, 0, width, height); glCanvas.hidden = true; softwareCanvas.hidden = true;
-      ctx.font = "14px sans-serif"; ctx.fillStyle = COLORS.muted; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = `14px ${FONT_FAMILY}`; ctx.fillStyle = COLORS.muted; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(spec.loadingText || "불러오는 중…", width / 2, height / 2);
       lastData = null; pickVertices = null; return frame;
     }

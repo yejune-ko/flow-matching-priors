@@ -1,7 +1,7 @@
-import { drawHero } from "./hero.js?v=surface-context-1";
-import { createPriorView } from "./prior-density.js?v=surface-context-1";
-import { createFieldScene } from "./field-scene.js?v=fixed-context-1";
-import { createModelScene } from "./model-scene.js?v=surface-context-1";
+import { drawHero } from "./hero.js?v=readable-pin-1";
+import { createPriorView } from "./prior-density.js?v=readable-pin-1";
+import { createFieldScene } from "./field-scene.js?v=readable-pin-1";
+import { createModelScene } from "./model-scene.js?v=readable-pin-1";
 
 const byId = id => document.getElementById(id);
 const state = {
@@ -34,10 +34,10 @@ const sectionNames = { priors: "분포", field: "속도 분산", model: "학습 
 for (const host of timeControls) {
   const section = host.dataset.timeControl;
   host.innerHTML = `<button class="play-button" type="button" aria-label="${sectionNames[section]} 시간 재생" disabled><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M5 3 12.5 8 5 13z" fill="currentColor"/><path class="pause-icon" d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2.5"/></svg></button>
-    <label class="time-label" for="time-${section}">시간 <i>t</i></label>
+    <label class="time-label" for="time-${section}">시간</label>
     <output for="time-${section}">—</output>
     <div class="range-wrap"><span aria-hidden="true">0</span><input id="time-${section}" type="range" min="0" max="20" step="1" value="0" aria-label="${sectionNames[section]} 시간" disabled><span aria-hidden="true">1</span></div>
-    <div class="time-jumps" aria-label="시간 바로가기"><button type="button" data-time="0" aria-pressed="false" disabled>0</button><button type="button" data-time="0.5" aria-pressed="false" disabled>.5</button><button type="button" data-time="1" aria-pressed="false" disabled>1</button></div>`;
+    <div class="time-jumps" aria-label="시간 바로가기"><button type="button" data-time="0" aria-pressed="false" disabled>0</button><button type="button" data-time="0.5" aria-pressed="false" disabled>0.5</button><button type="button" data-time="1" aria-pressed="false" disabled>1</button></div>`;
   host.querySelector("input").addEventListener("input", e => setTime(Number(e.target.value)));
   host.querySelector(".play-button").addEventListener("click", () => {
     if (playing) { stop(); return; }
@@ -53,7 +53,9 @@ for (const host of timeControls) {
 }
 
 async function json(path, signal) {
-  const response = await fetch(path, { signal });
+  // Keep data and UI on the same release even when a browser cached an older
+  // experiment setup. Preserve the original path for gzip format detection.
+  const response = await fetch(`${path}?v=readable-pin-1`, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   if (!path.endsWith(".gz")) return response.json();
   const bytes = new Uint8Array(await response.arrayBuffer());

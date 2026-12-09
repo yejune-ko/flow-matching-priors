@@ -26,22 +26,22 @@
 .model-overlap-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; scroll-margin-top: 10rem; }
 .model-overlap-panel { margin: 0; min-width: 0; border: 1px solid var(--line, #d6dbe1); border-radius: 6px; background: var(--paper, #fff); overflow: hidden; }
 .model-overlap-panel figcaption { padding: 1.25rem 1.5rem .25rem; }
-.model-overlap-panel h3 { margin: 0; color: var(--ink, #18232d); font-size: 1.125rem; font-weight: 650; letter-spacing: -.025em; }
+.model-overlap-panel h3 { margin: 0; color: var(--ink, #18232d); font-size: 1.125rem; font-weight: 600; letter-spacing: normal; }
 .model-map-stage { width: 100%; aspect-ratio: 1.12; }
-.model-surface-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; font-size: .8125rem; color: var(--muted, #52606d); }
+.model-surface-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; font-size: .875rem; color: var(--muted, #52606d); }
 .model-surface-tools button { border: 0; border-bottom: 1px solid currentColor; padding: .25rem 0; background: none; color: var(--ink, #18232d); font: inherit; cursor: pointer; }
 .model-overlap-reading { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: .3rem 1.5rem 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line, #d6dbe1); }
 .model-overlap-reading > span { color: var(--muted, #52606d); font-size: .875rem; }
-.model-overlap-reading > output { color: var(--model-overlap); font: 500 clamp(1.8rem, 3.5vw, 2.4rem)/1 var(--mono, ui-monospace, monospace); letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.model-overlap-reading > output { color: var(--model-overlap); font: 600 clamp(1.8rem, 3.5vw, 2.4rem)/1.2 var(--sans, sans-serif); letter-spacing: normal; font-variant-numeric: tabular-nums; }
 .model-map-note, .model-point-reading { display: block; margin: -.35rem 1.5rem 1.15rem; font-size: .875rem; line-height: 1.7; color: var(--muted, #52606d); word-break: keep-all; }
 .model-point-reading { font-variant-numeric: tabular-nums; }
 .model-map-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; margin-top: 1rem; color: var(--muted, #52606d); font-size: .875rem; line-height: 1.7; }
 .model-map-foot > p { margin: 0; }
-.model-map-foot > output { font-family: var(--mono, ui-monospace, monospace); font-size: .8125rem; }
+.model-map-foot > output { font-family: var(--sans, sans-serif); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .model-workbench button:focus-visible, .model-workbench canvas:focus-visible { outline: 2px solid var(--model-variance); outline-offset: 4px; }
 @media (max-width: 740px) {
   .model-toolbar { gap: 1.25rem; align-items: flex-start; flex-direction: column; }
-  .model-legend { gap: .6rem 1rem; font-size: .8125rem; }
+  .model-legend { gap: .6rem 1rem; }
   .model-view-notes { margin: .9rem 0 1.25rem; }
   .model-controls { gap: .75rem; }
   .model-overlap-pair { grid-template-columns: 1fr; gap: 1.25rem; }
@@ -49,5 +49,4 @@
   .model-map-stage { max-height: 31rem; }
   .model-overlap-reading { margin-left: 1.2rem; margin-right: 1.2rem; }
   .model-map-note, .model-point-reading { margin-left: 1.2rem; margin-right: 1.2rem; }
-  .model-map-foot { font-size: .8125rem; }
 }

@@ -1,6 +1,5 @@
-import { COLORS } from "./theme.js?v=surface-context-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=readable-pin-1";
 const { gaussian: GRAPHITE, gmm: OLIVE, ink: INK, paper: PAPER } = COLORS;
-const MONO = '"SFMono-Regular", Consolas, monospace';
 const contoursByField = new WeakMap();
 const rastersByField = new WeakMap();
 
@@ -14,7 +13,7 @@ function surface(canvas) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  ctx.font = `${width < 250 ? 11 : 13}px ${MONO}`;
+  ctx.font = `500 14px ${FONT_FAMILY}`;
   ctx.textBaseline = "middle";
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
@@ -23,8 +22,8 @@ function surface(canvas) {
 
 // 두 축에서 한 단위의 길이를 같게 유지한다. 지도 클릭도 같은 영역을 사용한다.
 function planeBounds(width, height) {
-  const gutter = width < 235 ? 24 : 31;
-  const rightMargin = 18, topMargin = 12, bottomMargin = 24;
+  const gutter = width < 235 ? 28 : 34;
+  const rightMargin = 21, topMargin = 18, bottomMargin = 27;
   const side = Math.max(1, Math.min(width - gutter - rightMargin, height - topMargin - bottomMargin));
   const left = gutter + (width - gutter - rightMargin - side) / 2;
   const top = topMargin + (height - topMargin - bottomMargin - side) / 2;
@@ -78,7 +77,7 @@ function axisLayer(p, grid = false, names = ["x", "y"]) {
   }
   ctx.strokeStyle = "#d6dbe1"; ctx.lineWidth = .8;
   ctx.strokeRect(left, top, side, side);
-  ctx.font = `italic 13px Georgia, serif`; ctx.fillStyle = "#52606d";
+  ctx.font = `500 14px ${FONT_FAMILY}`; ctx.fillStyle = "#52606d";
   ctx.textAlign = "left"; ctx.fillText(names[0], right + 6, bottom + 1);
   ctx.textAlign = "left"; ctx.fillText(names[1], left + 2, top - 7);
   ctx.restore();

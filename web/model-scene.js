@@ -1,5 +1,5 @@
-import { COLORS } from "./theme.js?v=surface-context-1";
-import { createSpatialSurface } from "./spatial-surface.js?v=surface-context-1";
+import { COLORS } from "./theme.js?v=readable-pin-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=readable-pin-1";
 
 const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
 const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
@@ -81,8 +81,8 @@ export function createModelScene(host, controls) {
         </div>
       </div>
       <div class="model-view-notes">
-        <p class="model-support-note" title="각 prior의 격자 밀도 합 95%를 포함하는 영역">표시 범위의 확률질량 95% · 위치별 동일 비중</p>
-        <div class="model-surface-tools" data-ui="surface-tools" hidden><span>높이: 속도 분산 · 색: 상위 영역</span><button type="button" data-ui="reset-camera">시점 초기화</button></div>
+        <p class="model-support-note" title="각 prior에서 밀도가 높은 격자점부터 확률질량 95%를 포함한 뒤, 그 안의 위치를 같은 비중으로 비교">격자 내 확률질량 95% · 위치별 동일 비중</p>
+        <div class="model-surface-tools" data-ui="surface-tools" hidden><span>높이: 속도 분산</span><button type="button" data-ui="reset-camera">시점 초기화</button></div>
       </div>
       <div class="model-overlap-pair" id="model-spatial" data-ui="spatial">
         ${Object.entries(PRIORS).map(([prior, label]) => `
@@ -148,6 +148,7 @@ export function createModelScene(host, controls) {
   }
   const observer = new ResizeObserver(() => { layoutDirty = true; redraw(); });
   for (const prior of Object.keys(PRIORS)) observer.observe(ui[`${prior}-surface`]);
+  if (document.fonts?.ready) document.fonts.ready.then(() => { layoutDirty = true; redraw(); });
 
   function prepare() {
     const { fieldFrame, errorFrame } = state;
@@ -179,7 +180,7 @@ export function createModelScene(host, controls) {
       for (const prior of Object.keys(PRIORS)) {
         const data = analyses[prior], output = ui[`${prior}-overlap`], note = ui[`${prior}-note`];
         output.textContent = data ? percent(data.overlap) : "—";
-        note.textContent = data?.note || (state.error ? "지도를 불러오지 못했다." : !data ? "데이터 불러오는 중…" : "");
+        note.textContent = data?.note || (state.error ? "지도를 불러오지 못했습니다." : !data ? "데이터 불러오는 중…" : "");
         note.hidden = !note.textContent;
         output.dataset.supportCount = data?.supportCount ?? ""; output.dataset.varianceCount = data?.varianceCount ?? "";
         output.dataset.errorCount = data?.errorCount ?? ""; output.dataset.overlapCount = data?.overlapCount ?? "";

@@ -4,13 +4,13 @@
 #priors .prior-segment button{min-height:36px;padding:7px 12px;border-radius:3px;background:transparent;color:var(--muted);font-size:.875rem;font-weight:500;white-space:nowrap}
 #priors .prior-segment button:hover{color:var(--ink);background:var(--wash)}
 #priors .prior-segment button[aria-pressed="true"]{background:var(--ink);color:#fff}
-#priors .prior-axis-note{font-size:.8125rem;color:var(--muted);display:flex;justify-content:space-between;gap:12px;margin-bottom:12px}
-#prior-z-range{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+#priors .prior-axis-note{font-size:.875rem;color:var(--muted);display:flex;justify-content:space-between;gap:12px;margin-bottom:12px}
+#prior-z-range{font-family:var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
 #priors[data-prior-mode="density"] .scatter-panel canvas{height:clamp(330px,34vw,455px);cursor:grab;touch-action:pan-y}
 #priors[data-prior-mode="density"] .scatter-panel canvas:active{cursor:grabbing}
 #priors .scatter-panel canvas:focus-visible{outline-offset:-5px}
-#priors .prior-drag-note{font-size:.8125rem;color:var(--muted);margin-top:12px}
+#priors .prior-drag-note{font-size:.875rem;color:var(--muted);margin-top:12px}
 #priors[data-prior-mode="samples"] .prior-drag-note{display:none}
 #priors .experiment-toolbar{margin-bottom:10px}
 @media(max-width:820px){#priors .prior-controls{gap:12px}#priors[data-prior-mode="density"] .scatter-panel canvas{height:340px}}
-@media(max-width:560px){#priors .prior-controls{align-items:flex-start;gap:12px}#priors .prior-control-left,#priors .prior-control-right{gap:10px}#priors .prior-segment button{padding:7px 9px}#priors .prior-axis-note{font-size:.75rem}#priors[data-prior-mode="density"] .scatter-panel canvas{height:350px}}
+@media(max-width:560px){#priors .prior-controls{align-items:flex-start;gap:12px}#priors .prior-control-left,#priors .prior-control-right{gap:10px}#priors .prior-segment button{padding:7px 9px}#priors[data-prior-mode="density"] .scatter-panel canvas{height:350px}}
