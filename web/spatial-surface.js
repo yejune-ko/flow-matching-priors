@@ -1,7 +1,7 @@
 import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=compact-analysis-1";
 import { createCanvasSurface } from "./canvas-surface.js?v=compact-analysis-1";
-import { makeVarianceTexture } from "./variance-texture.js?v=compact-analysis-1";
-import { createFieldGPU } from "./field-gpu.js?v=compact-analysis-1";
+import { makeVarianceTexture } from "./variance-texture.js?v=talk-focus-1";
+import { createFieldGPU } from "./field-gpu.js?v=talk-focus-1";
 
 const preparedFields = new WeakMap();
 const preparedLRU = new Map();
@@ -250,13 +250,15 @@ function createGL(canvas) {
 function stroke(ctx, a, b, color, width = 1) {
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
 }
-function flatMapGuides(ctx, frame) {
+function flatMapGuides(ctx, frame, variance = false) {
   const { project: P, lo, hi, left, top, side } = frame;
-  ctx.save(); ctx.fillStyle = "#fbfcfd"; ctx.fillRect(left, top, side, side);
+  ctx.save(); ctx.fillStyle = variance ? "#fbfdfc" : "#fbfcfd"; ctx.fillRect(left, top, side, side);
   for (let k = 1; k < 4; k++) {
-    const q = lo + (hi - lo) * k / 4, color = k === 2 ? "#dce2e8" : "#edf0f3";
-    stroke(ctx, P(q, lo), P(q, hi), color, k === 2 ? .9 : .7);
-    stroke(ctx, P(lo, q), P(hi, q), color, k === 2 ? .9 : .7);
+    const q = lo + (hi - lo) * k / 4;
+    const color = variance ? (k === 2 ? "#e0e8e3" : "#f0f3f1") : (k === 2 ? "#dce2e8" : "#edf0f3");
+    const width = variance ? (k === 2 ? .7 : .6) : (k === 2 ? .9 : .7);
+    stroke(ctx, P(q, lo), P(q, hi), color, width);
+    stroke(ctx, P(lo, q), P(hi, q), color, width);
   }
   ctx.restore();
 }
@@ -420,7 +422,7 @@ export function createSpatialSurface(host, options = {}) {
       bg.clearRect(0, 0, width, height);
       if (gpu) {
         if (mode === "surface") mapFloorLayer(bg, frame);
-        else if (spec.kind === "overlap" || spec.analysis) flatMapGuides(bg, frame);
+        else if (spec.kind === "overlap" || spec.analysis) flatMapGuides(bg, frame, spec.kind === "variance");
         else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
         try {
           if (!gpu.draw(spec, frame)) throw new Error("The GPU context is unavailable");
@@ -434,7 +436,7 @@ export function createSpatialSurface(host, options = {}) {
         mapFloorLayer(bg, frame, data.footprint);
         if (gl) gl.draw(data, projection.matrix); else software.draw(data, frame);
       } else {
-        if (spec.kind === "overlap" || spec.analysis) flatMapGuides(bg, frame);
+        if (spec.kind === "overlap" || spec.analysis) flatMapGuides(bg, frame, spec.kind === "variance");
         else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
         bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = spec.playing ? "low" : "high";
         bg.drawImage(data.texture, frame.left, frame.top, frame.side, frame.side);

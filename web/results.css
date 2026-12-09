@@ -1,44 +1,75 @@
-/* Separate the average-level comparison from the spatial-overlap comparison. */
-#results { padding-block:54px 66px; border-top:1px solid var(--line); }
-#results .section-heading { display:block; margin-bottom:24px; }
-.result-analyses { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:24px; }
-.result-analysis { min-width:0; overflow:hidden; border:1px solid var(--line); border-radius:7px; background:#fff; }
-.result-analysis-head { padding:22px 24px 20px; }
-.result-analysis-head h3 { color:var(--ink); font-size:1.2rem; font-weight:650; line-height:1.45; letter-spacing:-.015em; word-break:keep-all; }
-.result-analysis-head p { min-height:3.3em; margin-top:10px; color:var(--muted); font-size:1rem; line-height:1.65; word-break:keep-all; }
-.result-metrics { table-layout:fixed; font-variant-numeric:tabular-nums; }
-.result-prior-col { width:40%; }
-.result-metrics col:not(.result-prior-col) { width:30%; }
-.result-metrics th,.result-metrics td { padding:12px 24px; border-top:1px solid #e9ecf0; text-align:right; vertical-align:middle; }
-.result-metrics th:first-child { text-align:left; }
-.result-metrics thead th { height:66px; border-top-color:var(--line); color:var(--muted); font-size:.875rem; font-weight:600; line-height:1.4; }
-.result-metric-unit { display:block; margin-top:3px; font-weight:500; }
-.result-metrics tbody th { font-size:.9375rem; font-weight:550; line-height:1.5; }
-.result-metrics .result-target th { padding-block:10px; border-top-color:var(--line); background:#f3f5f8; color:var(--ink); font-size:.9375rem; font-weight:650; }
-.result-metrics td { color:var(--ink); font-size:1rem; font-weight:550; line-height:1.5; }
-.result-metrics .result-prior-gaussian th { color:var(--gaussian); }
-.result-metrics .result-prior-gmm > * { background:#fbf9ff; }
-.result-metrics .result-prior-gmm th,.result-metrics .result-prior-gmm td { color:#5b21b6; }
-.result-notes { display:grid; gap:5px; margin-top:18px; color:var(--muted); font-size:.875rem; line-height:1.7; word-break:keep-all; }
-.result-notes a { margin-left:.35em; color:var(--ink); white-space:nowrap; text-decoration:underline; text-underline-offset:3px; }
+/* Color describes the measured change; Oracle is the focus of the second analysis. */
+#results { --result-down:#0c6b50; --result-up:#a03e21; padding-block:56px 64px; border-top:1px solid var(--line); }
+#results .section-heading { display:block; margin-bottom:28px; }
+.result-analyses { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:28px; }
+.result-analysis { min-width:0; overflow:hidden; border:1px solid #cdd4dc; border-radius:8px; background:#fff; }
+.result-analysis-head { min-height:166px; padding:24px 24px 20px; }
+.result-analysis-head h3 { color:var(--ink); font-size:clamp(1.25rem,1.8vw,1.55rem); font-weight:700; line-height:1.45; letter-spacing:-.025em; word-break:keep-all; }
+.result-analysis-head h3 > span { display:block; text-wrap:balance; }
+.result-analysis-head p { margin-top:14px; color:var(--muted); font-size:.9375rem; line-height:1.6; word-break:keep-all; }
+.result-change-table,.result-overlap-table { table-layout:fixed; font-variant-numeric:tabular-nums; }
+.result-change-table th,.result-change-table td,.result-overlap-table th,.result-overlap-table td { vertical-align:middle; }
+.result-change-table thead th,.result-overlap-table thead th { height:58px; padding:12px 20px; border-block:1px solid var(--line); color:var(--muted); background:#f6f7f9; font-size:.875rem; font-weight:600; text-align:right; line-height:1.4; }
+.result-change-table thead th:first-child,.result-overlap-table thead th:first-child { text-align:left; }
+.result-change-target { width:34%; }
+.result-change-table col:not(.result-change-target) { width:33%; }
+.result-change-table tbody tr { height:102px; }
+.result-change-table tbody th,.result-change-table tbody td { padding:18px 20px; border-top:1px solid #e8ecf0; }
+.result-change-table tbody th { color:var(--ink); font-size:1rem; font-weight:600; line-height:1.4; text-align:left; }
+.result-change-table tbody td { text-align:right; }
+.result-target-kind { display:block; margin-top:4px; color:var(--muted); font-size:.875rem; font-weight:500; }
+.result-change { display:inline-block; font-size:clamp(1.4rem,2.1vw,1.85rem); font-weight:700; letter-spacing:-.025em; line-height:1.25; white-space:nowrap; }
+.result-decrease { color:var(--result-down); }
+.result-increase { color:var(--result-up); }
+.result-unchanged { color:var(--muted); }
+.result-overlap-target { width:23%; }
+.result-overlap-prior { width:29%; }
+.result-overlap-table col:not(.result-overlap-target):not(.result-overlap-prior) { width:24%; }
+.result-overlap-table tbody tr { height:51px; }
+.result-overlap-table tbody + tbody { border-top:1px solid var(--line); }
+.result-overlap-table tbody th,.result-overlap-table tbody td { padding:10px 16px; }
+.result-overlap-group { color:var(--ink); font-size:1rem; font-weight:600; line-height:1.4; text-align:left; }
+.result-overlap-group > span:first-child { white-space:nowrap; }
+.result-prior-name { color:var(--muted); font-size:.875rem; font-weight:500; text-align:left; }
+.result-overlap-table tbody td { text-align:right; white-space:nowrap; }
+.result-cfm { color:var(--muted); font-size:1rem; font-weight:500; }
+.result-overlap-table .result-oracle { color:var(--result-up); background:#fff7f2; }
+.result-overlap-table tbody .result-oracle { font-size:1.25rem; font-weight:700; letter-spacing:-.02em; }
+.result-note { margin-top:18px; color:var(--muted); font-size:.875rem; line-height:1.7; word-break:keep-all; }
+.result-note a { margin-left:.45em; color:var(--ink); white-space:nowrap; text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:1100px) {
-  .result-analyses { gap:18px; }
+  .result-analyses { gap:20px; }
   .result-analysis-head { padding-inline:20px; }
-  .result-metrics th,.result-metrics td { padding-inline:20px; }
+  .result-change-table thead th,.result-overlap-table thead th,.result-change-table tbody th,.result-change-table tbody td { padding-inline:16px; }
+  .result-overlap-table tbody th,.result-overlap-table tbody td { padding-inline:10px; }
 }
-@media(max-width:820px) {
+@media(max-width:900px) {
   .result-analyses { grid-template-columns:minmax(0,1fr); gap:24px; }
-  .result-analysis-head p { min-height:0; }
+  .result-analysis-head { min-height:0; padding:24px; }
+  .result-analysis-head h3 { font-size:1.5rem; }
+  .result-change-table tbody tr { height:90px; }
+  .result-overlap-table tbody tr { height:49px; }
+  .result-change { font-size:1.75rem; }
 }
 @media(max-width:560px) {
-  #results { padding-block:40px 48px; }
+  #results { padding-block:42px 48px; }
   #results .section-heading { margin-bottom:20px; }
-  .result-analysis-head { padding:19px 16px 18px; }
-  .result-analysis-head h3 { font-size:1.125rem; }
-  .result-metrics th,.result-metrics td { padding:12px 14px; }
-  .result-notes { margin-top:16px; }
+  .result-analysis-head { padding:20px 16px; }
+  .result-analysis-head h3 { font-size:1.25rem; }
+  .result-analysis-head p { margin-top:12px; font-size:.875rem; }
+  .result-change-table thead th,.result-overlap-table thead th { height:54px; padding-inline:12px; }
+  .result-change-table tbody th,.result-change-table tbody td { padding-inline:12px; }
+  .result-change-table tbody th,.result-overlap-group { font-size:.9375rem; }
+  .result-change { font-size:1.5rem; }
+  .result-overlap-table tbody th,.result-overlap-table tbody td { padding-inline:8px; }
+  .result-overlap-table tbody .result-oracle { font-size:1.125rem; }
 }
 @media(max-width:380px) {
-  .result-metrics th,.result-metrics td { padding-inline:8px; }
-  .result-metrics th:first-child { padding-left:12px; }
+  .result-change-table thead th,.result-overlap-table thead th { padding-inline:8px; }
+  .result-change-table tbody th,.result-change-table tbody td { padding-inline:8px; }
+  .result-change { font-size:1.25rem; }
+  .result-overlap-table tbody th,.result-overlap-table tbody td { padding-inline:6px; }
+  .result-overlap-target { width:26%; }
+  .result-overlap-prior { width:27%; }
+  .result-overlap-table col:not(.result-overlap-target):not(.result-overlap-prior) { width:23.5%; }
 }

@@ -6,22 +6,22 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="Gaussian과 GMM prior에 따른 분포 변화, 국소 속도 분산, 학습 오차를 비교하는 Flow Matching 실험.">
   <title>How Do Priors Shape Flow Matching?</title>
-  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=presentation-1">
-  <link rel="stylesheet" href="./web/style.css?v=presentation-1">
-  <link rel="stylesheet" href="./web/field-scene.css?v=presentation-1">
-  <link rel="stylesheet" href="./web/model-scene.css?v=presentation-1">
-  <link rel="stylesheet" href="./web/prior-density.css?v=presentation-1">
-  <link rel="stylesheet" href="./web/spatial-surface.css?v=presentation-1">
-  <link rel="stylesheet" href="./web/results.css?v=presentation-1">
-  <link rel="stylesheet" href="./web/time-controls.css?v=presentation-1">
-  <script type="module" src="./web/main.js?v=presentation-1"></script>
+  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/style.css?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/field-scene.css?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/model-scene.css?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/prior-density.css?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/spatial-surface.css?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/results.css?v=talk-focus-1">
+  <link rel="stylesheet" href="./web/time-controls.css?v=talk-focus-1">
+  <script type="module" src="./web/main.js?v=talk-focus-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#priors">실험으로 이동</a>
   <header class="mast">
     <div class="container mast-inner">
       <a class="brand" href="#top" aria-label="Prior / Flow 처음으로"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25C14 25 9 7 28 7M4 16C15 16 18 16 28 16M4 7C14 7 9 25 28 25" stroke="currentColor" stroke-width="2.4"/></svg><span>prior <span class="brand-slash">/</span> flow</span></a>
-      <label class="target-picker" for="target-select"><span>Target</span><select id="target-select" aria-label="Target 분포" disabled><option value="bimodal">2-mode GMM</option><option value="asymmetric3">3-mode GMM</option><option value="asymmetric4">4-mode GMM</option></select></label>
+      <label class="target-picker" for="target-select"><span>Target</span><select id="target-select" aria-label="Target 분포" disabled><option value="bimodal">2-mode GMM</option><option value="asymmetric3" selected>3-mode GMM</option><option value="asymmetric4">4-mode GMM</option></select></label>
       <nav class="chapter-nav" aria-label="실험 목차"><a href="#priors" data-chapter="priors">분포</a><a href="#field" data-chapter="field">속도 분산</a><a href="#model" data-chapter="model">학습 오차</a><a href="#results" data-chapter="results">결과</a></nav>
       <a class="source-link" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noopener noreferrer" aria-label="GitHub 소스 코드, 새 탭"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span>GitHub</span></a>
     </div>
@@ -30,8 +30,8 @@
   <main id="top">
     <section class="hero container" aria-labelledby="page-title">
       <div class="hero-copy">
-        <h1 id="page-title" lang="en">How Do Priors <em>Shape Flow Matching?</em></h1>
-        <p class="hero-lead">두 prior, 세 target의 비교</p>
+        <h1 id="page-title" lang="en">How Do <em>Priors</em> Shape <span class="hero-title-term">Flow Matching?</span></h1>
+        <p class="hero-lead">평균·공분산이 같은 두 prior의 비교</p>
         <a class="button button-primary" href="#priors">실험 보기</a>
       </div>
       <figure class="hero-figure">
@@ -39,7 +39,6 @@
         <canvas id="hero-flow" role="img" aria-label="Gaussian과 GMM 표본을 t=0, 0.5, 1에서 비교한다. 두 prior는 같은 target 표본으로 선형 보간한다."></canvas>
         <figcaption><span class="legend-item"><i class="series-dot graphite"></i>Gaussian</span><span class="legend-item"><i class="series-dot olive"></i>GMM</span></figcaption>
       </figure>
-      <div class="study-premise"><span>Prior 평균·공분산 일치</span><span>공통 target</span></div>
     </section>
     <div class="container"><p class="app-status" role="status" id="app-status">데이터를 불러오는 중…</p></div>
     <noscript><p class="container no-script">실험 조작에는 JavaScript가 필요합니다. <a href="https://github.com/yejune-ko/flow-matching-priors/blob/main/README.md">실험 설명 읽기</a></p></noscript>
@@ -53,7 +52,6 @@
         </div>
         <div class="prior-control-right"><label class="switch-label"><input type="checkbox" id="contours" checked><span class="switch" aria-hidden="true"></span><span id="prior-contour-label">등고선</span></label></div>
       </div>
-      <div class="prior-axis-note"><span id="prior-axis-note">같은 축척</span><span id="prior-z-range"></span></div>
       <div class="plot-pair prior-plots">
         <figure class="plot-panel scatter-panel gaussian"><figcaption class="plot-heading"><strong><i class="series-dot graphite"></i>Gaussian</strong></figcaption><canvas id="scatter-gaussian" role="img" aria-label="Gaussian prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
         <figure class="plot-panel scatter-panel gmm"><figcaption class="plot-heading"><strong><i class="series-dot olive"></i>GMM</strong></figcaption><canvas id="scatter-gmm" role="img" aria-label="GMM prior에서 target으로 이동하는 선형 보간 표본"></canvas></figure>
@@ -76,61 +74,45 @@
       <div class="section-heading"><h2 id="results-title">실험 결과</h2></div>
       <!-- results:start -->
       <div class="result-analyses">
-        <article class="result-analysis" aria-labelledby="result-analysis-average">
+        <article class="result-analysis result-analysis-average" aria-labelledby="result-analysis-average">
           <div class="result-analysis-head">
-            <h3 id="result-analysis-average">평균 분산과 학습 오차</h3>
-            <p>세 Target 모두 GMM prior의 평균 분산은 더 낮고, CFM 오차는 더 컸다.</p>
+            <h3 id="result-analysis-average"><span>평균 분산은 낮아졌지만,</span><span>CFM 오차는 커졌다</span></h3>
+            <p>Gaussian → GMM prior · 변화율</p>
           </div>
-          <table class="result-metrics" aria-label="평균 분산과 학습 오차: Target별 prior 비교">
-            <colgroup><col class="result-prior-col"><col><col></colgroup>
-            <thead><tr><th scope="col">Prior</th><th scope="col">평균 분산</th><th scope="col">CFM<span class="result-metric-unit">제곱 오차</span></th></tr></thead>
+          <table class="result-change-table" aria-label="Gaussian에서 GMM prior로 바꿀 때 평균 분산과 CFM 오차의 변화율">
+            <colgroup><col class="result-change-target"><col><col></colgroup>
+            <thead><tr><th scope="col">Target</th><th scope="col">평균 분산</th><th scope="col">CFM 오차</th></tr></thead>
             <tbody>
-              <tr class="result-target"><th scope="rowgroup" colspan="3">2-mode GMM</th></tr>
-              <tr class="result-prior-gaussian"><th scope="row">Gaussian</th><td>3.948</td><td>0.0296</td></tr>
-              <tr class="result-prior-gmm"><th scope="row">GMM</th><td>3.759</td><td>0.0570</td></tr>
-            </tbody>
-            <tbody>
-              <tr class="result-target"><th scope="rowgroup" colspan="3">3-mode GMM</th></tr>
-              <tr class="result-prior-gaussian"><th scope="row">Gaussian</th><td>4.134</td><td>0.0537</td></tr>
-              <tr class="result-prior-gmm"><th scope="row">GMM</th><td>3.980</td><td>0.0806</td></tr>
-            </tbody>
-            <tbody>
-              <tr class="result-target"><th scope="rowgroup" colspan="3">4-mode GMM</th></tr>
-              <tr class="result-prior-gaussian"><th scope="row">Gaussian</th><td>4.240</td><td>0.0550</td></tr>
-              <tr class="result-prior-gmm"><th scope="row">GMM</th><td>4.113</td><td>0.0742</td></tr>
+              <tr><th scope="row"><span>2-mode</span><span class="result-target-kind">GMM</span></th><td class="result-decrease"><span class="result-change" title="Gaussian 3.948 → GMM 3.759" aria-label="Gaussian 3.948 → GMM 3.759, 변화율 −4.8%">−4.8%</span></td><td class="result-increase"><span class="result-change" title="Gaussian 0.0296 → GMM 0.0570" aria-label="Gaussian 0.0296 → GMM 0.0570, 변화율 +92.6%">+92.6%</span></td></tr>
+              <tr><th scope="row"><span>3-mode</span><span class="result-target-kind">GMM</span></th><td class="result-decrease"><span class="result-change" title="Gaussian 4.134 → GMM 3.980" aria-label="Gaussian 4.134 → GMM 3.980, 변화율 −3.7%">−3.7%</span></td><td class="result-increase"><span class="result-change" title="Gaussian 0.0537 → GMM 0.0806" aria-label="Gaussian 0.0537 → GMM 0.0806, 변화율 +50.1%">+50.1%</span></td></tr>
+              <tr><th scope="row"><span>4-mode</span><span class="result-target-kind">GMM</span></th><td class="result-decrease"><span class="result-change" title="Gaussian 4.240 → GMM 4.113" aria-label="Gaussian 4.240 → GMM 4.113, 변화율 −3.0%">−3.0%</span></td><td class="result-increase"><span class="result-change" title="Gaussian 0.0550 → GMM 0.0742" aria-label="Gaussian 0.0550 → GMM 0.0742, 변화율 +34.9%">+34.9%</span></td></tr>
             </tbody>
           </table>
         </article>
-        <article class="result-analysis" aria-labelledby="result-analysis-overlap">
+        <article class="result-analysis result-analysis-overlap" aria-labelledby="result-analysis-overlap">
           <div class="result-analysis-head">
-            <h3 id="result-analysis-overlap">분산과 오차의 공간 겹침</h3>
-            <p>CFM·Oracle의 시간 평균 겹침은 24.6–34.7%였다.</p>
+            <h3 id="result-analysis-overlap"><span>Oracle에서도 높은 분산 영역에</span><span>상대적으로 큰 오차가 남았다</span></h3>
+            <p>정확한 평균 속도로 학습 · 독립 기준 약 20%</p>
           </div>
-          <table class="result-metrics" aria-label="분산과 오차의 공간 겹침: Target별 prior 비교">
-            <colgroup><col class="result-prior-col"><col><col></colgroup>
-            <thead><tr><th scope="col">Prior</th><th scope="col">CFM</th><th scope="col">Oracle</th></tr></thead>
+          <table class="result-overlap-table" aria-label="Target과 prior별 CFM 및 Oracle의 시간 평균 공간 겹침 비율">
+            <colgroup><col class="result-overlap-target"><col class="result-overlap-prior"><col><col></colgroup>
+            <thead><tr><th scope="col" colspan="2">Target / Prior</th><th scope="col">CFM</th><th scope="col" class="result-oracle">Oracle</th></tr></thead>
             <tbody>
-              <tr class="result-target"><th scope="rowgroup" colspan="3">2-mode GMM</th></tr>
-              <tr class="result-prior-gaussian"><th scope="row">Gaussian</th><td>30.8%</td><td>30.5%</td></tr>
-              <tr class="result-prior-gmm"><th scope="row">GMM</th><td>27.6%</td><td>30.8%</td></tr>
+              <tr><th scope="rowgroup" rowspan="2" class="result-overlap-group"><span>2-mode</span><span class="result-target-kind">GMM</span></th><th scope="row" class="result-prior-name">Gaussian</th><td class="result-cfm">30.8%</td><td class="result-oracle">30.5%</td></tr>
+              <tr><th scope="row" class="result-prior-name">GMM</th><td class="result-cfm">27.6%</td><td class="result-oracle">30.8%</td></tr>
             </tbody>
             <tbody>
-              <tr class="result-target"><th scope="rowgroup" colspan="3">3-mode GMM</th></tr>
-              <tr class="result-prior-gaussian"><th scope="row">Gaussian</th><td>33.5%</td><td>34.7%</td></tr>
-              <tr class="result-prior-gmm"><th scope="row">GMM</th><td>28.1%</td><td>29.5%</td></tr>
+              <tr><th scope="rowgroup" rowspan="2" class="result-overlap-group"><span>3-mode</span><span class="result-target-kind">GMM</span></th><th scope="row" class="result-prior-name">Gaussian</th><td class="result-cfm">33.5%</td><td class="result-oracle">34.7%</td></tr>
+              <tr><th scope="row" class="result-prior-name">GMM</th><td class="result-cfm">28.1%</td><td class="result-oracle">29.5%</td></tr>
             </tbody>
             <tbody>
-              <tr class="result-target"><th scope="rowgroup" colspan="3">4-mode GMM</th></tr>
-              <tr class="result-prior-gaussian"><th scope="row">Gaussian</th><td>25.7%</td><td>26.5%</td></tr>
-              <tr class="result-prior-gmm"><th scope="row">GMM</th><td>24.6%</td><td>25.5%</td></tr>
+              <tr><th scope="rowgroup" rowspan="2" class="result-overlap-group"><span>4-mode</span><span class="result-target-kind">GMM</span></th><th scope="row" class="result-prior-name">Gaussian</th><td class="result-cfm">25.7%</td><td class="result-oracle">26.5%</td></tr>
+              <tr><th scope="row" class="result-prior-name">GMM</th><td class="result-cfm">24.6%</td><td class="result-oracle">25.5%</td></tr>
             </tbody>
           </table>
         </article>
       </div>
-      <div class="result-notes">
-        <p>겹침: 분산 상위 20% 영역 중 오차 상위 20%와 겹치는 비율.</p>
-        <p>분산·오차는 held-out 21시점, 겹침은 양 끝을 뺀 19시점 평균. 세 Target · 모델별 3 seeds. <a href="https://github.com/yejune-ko/flow-matching-priors#실험-설계" target="_blank" rel="noopener noreferrer">계산 기준</a></p>
-      </div>
+      <p class="result-note">겹침: 분산 상위 20% 영역 중 오차도 상위 20%인 비율. <a href="https://github.com/yejune-ko/flow-matching-priors#실험-설계" target="_blank" rel="noopener noreferrer">계산 기준</a></p>
       <!-- results:end -->
     </section>
   </main>

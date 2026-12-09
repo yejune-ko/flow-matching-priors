@@ -43,64 +43,77 @@ def read(path):
 
 
 def render_results(rows):
-    """Keep average-level and spatial-overlap analyses in separate static tables."""
-    def fmt(value, digits, percent):
-        if value is None:
-            return "—"
-        return f"{100 * value:.{digits}f}%" if percent else f"{value:.{digits}f}"
+    """Present the two findings directly without mixing changes and overlap rates."""
+    def percent(value):
+        return "—" if value is None else f"{100 * value:.1f}%"
+
+    def target_name(label):
+        name, separator, kind = label.rpartition(" ")
+        if separator and kind == "GMM":
+            return f'<span>{escape(name)}</span><span class="result-target-kind">GMM</span>'
+        return escape(label)
 
     mismatch = sum(row["variance"][1] < row["variance"][0] and
                    row["cfm_error"][1] > row["cfm_error"][0] for row in rows)
     if mismatch == len(rows):
-        average_takeaway = "세 Target 모두 GMM prior의 평균 분산은 더 낮고, CFM 오차는 더 컸다."
-    elif mismatch:
-        average_takeaway = f"{len(rows)}개 Target 중 {mismatch}개에서 GMM prior의 평균 분산은 더 낮고, CFM 오차는 더 컸다."
+        average_headline = '<span>평균 분산은 낮아졌지만,</span><span>CFM 오차는 커졌다</span>'
     else:
-        average_takeaway = "같은 Target에서 두 prior의 평균 분산과 CFM 오차를 비교한다."
-    overlaps = [value for row in rows for metric in ("cfm_overlap", "oracle_overlap")
-                for value in row[metric] if value is not None]
-    overlap_takeaway = (f"CFM·Oracle의 시간 평균 겹침은 {100 * min(overlaps):.1f}–{100 * max(overlaps):.1f}%였다."
-                        if overlaps else "CFM과 Oracle에서 높은 분산과 큰 오차가 겹치는 비율을 비교한다.")
-    analyses = (
-        ("average", "평균 분산과 학습 오차", average_takeaway,
-         (("variance", "평균 분산", 3, False),
-          ("cfm_error", "CFM<span class=\"result-metric-unit\">제곱 오차</span>", 4, False))),
-        ("overlap", "분산과 오차의 공간 겹침", overlap_takeaway,
-         (("cfm_overlap", "CFM", 1, True),
-          ("oracle_overlap", "Oracle", 1, True))),
-    )
-    output = ['      <div class="result-analyses">']
-    for key, title, takeaway, metrics in analyses:
-        heading_id = f"result-analysis-{key}"
-        output += [
-            f'        <article class="result-analysis" aria-labelledby="{heading_id}">',
-            '          <div class="result-analysis-head">',
-            f'            <h3 id="{heading_id}">{escape(title)}</h3>',
-            f'            <p>{escape(takeaway)}</p>',
-            '          </div>',
-            f'          <table class="result-metrics" aria-label="{escape(title)}: Target별 prior 비교">',
-            '            <colgroup><col class="result-prior-col"><col><col></colgroup>',
-            '            <thead><tr><th scope="col">Prior</th>' + ''.join(
-                f'<th scope="col">{label}</th>' for _, label, _, _ in metrics) + '</tr></thead>',
-        ]
-        for row in rows:
-            output += [
-                '            <tbody>',
-                f'              <tr class="result-target"><th scope="rowgroup" colspan="3">{escape(row["label"])}</th></tr>',
-            ]
-            for prior_index, prior in enumerate(PRIORS):
-                name = "Gaussian" if prior == "gaussian" else "GMM"
-                values = ''.join(f'<td>{fmt(row[metric][prior_index], digits, percent)}</td>'
-                                 for metric, _, digits, percent in metrics)
-                output.append(f'              <tr class="result-prior-{prior}"><th scope="row">{name}</th>{values}</tr>')
-            output.append('            </tbody>')
-        output += ['          </table>', '        </article>']
+        average_headline = '<span>Prior를 바꾸면</span><span>분산과 오차는 어떻게 달라질까</span>'
+
+    oracle_rates = [value for row in rows for value in row["oracle_overlap"]]
+    if all(value is not None and value > 0.2 for value in oracle_rates):
+        overlap_headline = '<span>Oracle에서도 높은 분산 영역에</span><span>상대적으로 큰 오차가 남았다</span>'
+    else:
+        overlap_headline = '<span>Oracle에서도</span><span>분산과 오차의 공간 겹침을 비교한다</span>'
+
+    output = [
+        '      <div class="result-analyses">',
+        '        <article class="result-analysis result-analysis-average" aria-labelledby="result-analysis-average">',
+        '          <div class="result-analysis-head">',
+        f'            <h3 id="result-analysis-average">{average_headline}</h3>',
+        '            <p>Gaussian → GMM prior · 변화율</p>',
+        '          </div>',
+        '          <table class="result-change-table" aria-label="Gaussian에서 GMM prior로 바꿀 때 평균 분산과 CFM 오차의 변화율">',
+        '            <colgroup><col class="result-change-target"><col><col></colgroup>',
+        '            <thead><tr><th scope="col">Target</th><th scope="col">평균 분산</th><th scope="col">CFM 오차</th></tr></thead>',
+        '            <tbody>',
+    ]
+    for row in rows:
+        cells = []
+        for metric, digits in (("variance", 3), ("cfm_error", 4)):
+            old, new = row[metric]
+            change = None if old is None or new is None or old == 0 else 100 * (new / old - 1)
+            direction = "decrease" if change is not None and change < 0 else "increase" if change is not None and change > 0 else "unchanged"
+            value = "—" if change is None else f"{change:+.1f}%".replace("-", "−")
+            absolute = "—" if old is None or new is None else f"Gaussian {old:.{digits}f} → GMM {new:.{digits}f}"
+            description = f"{absolute}, 변화율 {value}"
+            cells.append(f'<td class="result-{direction}"><span class="result-change" title="{escape(absolute)}" aria-label="{escape(description)}">{value}</span></td>')
+        output.append(f'              <tr><th scope="row">{target_name(row["label"])}</th>{"".join(cells)}</tr>')
     output += [
+        '            </tbody>',
+        '          </table>',
+        '        </article>',
+        '        <article class="result-analysis result-analysis-overlap" aria-labelledby="result-analysis-overlap">',
+        '          <div class="result-analysis-head">',
+        f'            <h3 id="result-analysis-overlap">{overlap_headline}</h3>',
+        '            <p>정확한 평균 속도로 학습 · 독립 기준 약 20%</p>',
+        '          </div>',
+        '          <table class="result-overlap-table" aria-label="Target과 prior별 CFM 및 Oracle의 시간 평균 공간 겹침 비율">',
+        '            <colgroup><col class="result-overlap-target"><col class="result-overlap-prior"><col><col></colgroup>',
+        '            <thead><tr><th scope="col" colspan="2">Target / Prior</th><th scope="col">CFM</th><th scope="col" class="result-oracle">Oracle</th></tr></thead>',
+    ]
+    for row in rows:
+        output.append('            <tbody>')
+        for prior_index, prior in enumerate(PRIORS):
+            name = "Gaussian" if prior == "gaussian" else "GMM"
+            group = f'<th scope="rowgroup" rowspan="2" class="result-overlap-group">{target_name(row["label"])}</th>' if prior_index == 0 else ""
+            output.append(f'              <tr>{group}<th scope="row" class="result-prior-name">{name}</th><td class="result-cfm">{percent(row["cfm_overlap"][prior_index])}</td><td class="result-oracle">{percent(row["oracle_overlap"][prior_index])}</td></tr>')
+        output.append('            </tbody>')
+    output += [
+        '          </table>',
+        '        </article>',
         '      </div>',
-        '      <div class="result-notes">',
-        '        <p>겹침: 분산 상위 20% 영역 중 오차 상위 20%와 겹치는 비율.</p>',
-        '        <p>분산·오차는 held-out 21시점, 겹침은 양 끝을 뺀 19시점 평균. 세 Target · 모델별 3 seeds. <a href="https://github.com/yejune-ko/flow-matching-priors#실험-설계" target="_blank" rel="noopener noreferrer">계산 기준</a></p>',
-        '      </div>',
+        '      <p class="result-note">겹침: 분산 상위 20% 영역 중 오차도 상위 20%인 비율. <a href="https://github.com/yejune-ko/flow-matching-priors#실험-설계" target="_blank" rel="noopener noreferrer">계산 기준</a></p>',
     ]
     return "\n".join(output)
 
@@ -108,7 +121,7 @@ def render_results(rows):
 def summarize():
     import hashlib
     import numpy as np
-    catalog = {"format": 1, "default": IDS[0], "scales": {"density_max": 0.0}, "targets": []}
+    catalog = {"format": 1, "default": "asymmetric3", "scales": {"density_max": 0.0}, "targets": []}
     rows = []
     hdr_max = 0.0
     for target, label in zip(IDS, LABELS):

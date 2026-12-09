@@ -1,9 +1,9 @@
 import { drawHero } from "./hero.js?v=compact-analysis-1";
-import { createPriorView } from "./prior-density.js?v=compact-analysis-1";
-import { createFieldScene } from "./field-scene.js?v=presentation-1";
-import { createModelScene } from "./model-scene.js?v=presentation-1";
+import { createPriorView } from "./prior-density.js?v=talk-focus-1";
+import { createFieldScene } from "./field-scene.js?v=talk-focus-1";
+import { createModelScene } from "./model-scene.js?v=talk-focus-1";
 import { createPlaybackData } from "./playback-data.js?v=compact-analysis-1";
-import { PRESENTATION_MOMENTS } from "./presentation-moments.js?v=presentation-1";
+import { PRESENTATION_MOMENTS } from "./presentation-moments.js?v=talk-focus-1";
 
 const byId = id => document.getElementById(id);
 const state = {
@@ -16,8 +16,7 @@ const PLAYBACK_MS = 8000;
 let store, playing = false, paintId = 0, playbackId = 0, seekVersion = 0, playVersion = 0;
 let clockStart = 0, clockTime = 0, upgradePending = null, requestedIndex = null;
 let catalog, loadVersion = 0, pendingLoad = null;
-let currentModel = "cfm";
-const catalogURL = new URL("./data/targets/index.json?v=horizontal-modes-3", document.baseURI);
+const catalogURL = new URL("./data/targets/index.json?v=talk-focus-1", document.baseURI);
 const targetSelect = byId("target-select");
 const playbackAhead = () => store?.recommendedLookahead || 28;
 
@@ -54,8 +53,7 @@ for (const host of timeControls) {
     <label class="time-label" for="time-${section}">시간</label>
     <output for="time-${section}">—</output>
     <div class="range-wrap"><span aria-hidden="true">0</span><input id="time-${section}" type="range" min="0" max="400" step="1" value="0" aria-label="${sectionNames[section]} 시간" disabled><span aria-hidden="true">1</span></div>
-    <div class="time-shortcuts"><div class="time-jumps" role="group" aria-label="시간 바로가기"><button type="button" data-time="0" aria-pressed="false" disabled>0</button><button type="button" data-time="0.5" aria-pressed="false" disabled>0.5</button></div>
-    ${section !== "priors" ? '<button class="time-recommendation" type="button" data-recommended-time data-time="" aria-pressed="false" disabled><span>추천 시점</span><strong data-recommended-value>—</strong></button>' : ""}</div>`;
+    <div class="time-shortcuts" hidden><button class="time-recommendation" type="button" data-recommended-time data-time="" aria-pressed="false" disabled>Recommend</button></div>`;
   host.querySelector("input").addEventListener("input", e => setTime(Number(e.target.value)));
   host.querySelector(".play-button").addEventListener("click", () => playing ? stop() : start());
   host.querySelectorAll("[data-time]").forEach(button => button.addEventListener("click", () => {
@@ -70,20 +68,18 @@ function syncRecommendation(host) {
   const button = host.querySelector("[data-recommended-time]");
   if (!button) return;
   const section = host.dataset.timeControl;
-  const target = state.targetId || catalog?.default || "bimodal";
+  const target = state.targetId || catalog?.default || "asymmetric3";
   const moments = PRESENTATION_MOMENTS[target];
-  const time = section === "field" ? moments.field : moments.model[currentModel];
-  const key = `${target}:${section}:${currentModel}`;
+  host.querySelector(".time-shortcuts").hidden = !moments;
+  host.dataset.hasRecommendation = String(Boolean(moments));
+  if (!moments) { delete button.dataset.recommendationKey; button.dataset.time = ""; button.setAttribute("aria-pressed", "false"); return; }
+  const time = moments[section];
+  const key = `${target}:${section}`;
   if (button.dataset.recommendationKey === key) return;
   button.dataset.recommendationKey = key;
   button.dataset.time = String(time);
-  button.querySelector("[data-recommended-value]").textContent = time.toFixed(2);
-  const name = section === "field" ? "속도 분산" : currentModel === "cfm" ? "CFM 겹침" : "Oracle 겹침";
-  const reason = section === "field"
-    ? "서로 다른 방향의 조건부 속도와 높은 분산을 함께 보기 좋은 시점"
-    : "두 prior의 분산·오차 겹침을 비교하기 좋은 시점";
-  button.title = reason;
-  button.setAttribute("aria-label", `${name} 추천 시점 ${time.toFixed(2)}로 이동`);
+  button.title = `t = ${time.toFixed(2)}`;
+  button.setAttribute("aria-label", `${sectionNames[section]} Recommend: ${time.toFixed(2)}로 이동`);
 }
 
 function draw() {
@@ -112,7 +108,7 @@ function syncControls() {
     button.classList.toggle("is-buffering", state.buffering);
     button.setAttribute("aria-busy", String(state.buffering));
     button.setAttribute("aria-label", `${sectionNames[host.dataset.timeControl]} 시간 ${playing ? "정지" : "재생"}`);
-    host.querySelectorAll("[data-time]").forEach(b => b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset.time) - state.time) < 1e-8)));
+    host.querySelectorAll("[data-time]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.time !== "" && Math.abs(Number(b.dataset.time) - state.time) < 1e-8)));
   }
 }
 function validateFrame(index, item, targetId) {
@@ -236,7 +232,6 @@ function openSection(section) {
 }
 const controls = {
   setTime, setPoint, isVisible, setSelection(i, p) { setPoint(p); setTime(i); },
-  modelChanged(model) { currentModel = model; syncControls(); },
   openModel() { panels.model.openSpatial(); openSection("model-spatial"); }, invalidate: redraw,
 };
 const panels = {

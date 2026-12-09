@@ -33,7 +33,7 @@ export function makeVarianceTexture(spec, sample) {
       if (alpha <= 0) continue;
       if (den.gradient >= 1e-12) {
         const distance = Math.abs(den.value - cut) * paintSize / den.gradient;
-        edge = .75 * (1 - smooth(0, 1, distance));
+        edge = .45 * (1 - smooth(0, 1, distance));
       }
     }
     const value = sample(spec.values, n, u, v);
@@ -45,10 +45,11 @@ export function makeVarianceTexture(spec, sample) {
     const color = low.map((channel, k) => channel + (high[k] - channel) * fraction);
     if (value.gradient > 1e-10) for (const { value: level, light } of levels) {
       const distance = Math.abs(value.value - level) * paintSize / value.gradient;
-      const coverage = 1 - smooth(.05, .95, distance);
+      // Quiet isolines keep the fill readable without looking like raised ridges.
+      const coverage = 1 - smooth(.05, .8, distance);
       if (!coverage) continue;
       const ink = light ? lightInk : darkInk;
-      const opacity = coverage * (light ? .55 : .42);
+      const opacity = coverage * .24;
       for (let k = 0; k < 3; k++) color[k] += (ink[k] - color[k]) * opacity;
     }
     if (edge) for (let k = 0; k < 3; k++) color[k] += (supportInk[k] - color[k]) * edge;

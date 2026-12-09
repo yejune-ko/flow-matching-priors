@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "default": "bimodal",
+  "default": "asymmetric3",
   "scales": {
     "density_max": 0.31464015267262313,
     "variance_hdr95_max": 11.795322776353451

@@ -1,6 +1,6 @@
 import { densityDomain } from "./density-domain.js?v=compact-analysis-1";
 import { OVERLAP_STYLE } from "./theme.js?v=compact-analysis-1";
-import { createSpatialSurface } from "./spatial-surface.js?v=compact-analysis-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=talk-focus-1";
 
 const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
 const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
@@ -65,7 +65,7 @@ export function createModelScene(host, controls) {
     <div class="model-workbench">
       <div class="model-toolbar">
         <div class="model-controls">
-          <div class="model-chooser"><span>모델</span><div class="model-choice" role="group" aria-label="비교할 학습 모델">
+          <div class="model-chooser"><div class="model-choice" role="group" aria-label="비교할 학습 모델">
             <button type="button" data-model="cfm" aria-pressed="true">CFM</button><button type="button" data-model="oracle" aria-pressed="false">Oracle</button>
           </div></div>
         </div>
@@ -74,7 +74,6 @@ export function createModelScene(host, controls) {
         <div class="model-legend" aria-label="지도 범례">
           <span><i class="high-variance" aria-hidden="true"></i>분산 상위 20%</span><span><i class="high-error" aria-hidden="true"></i>오차 상위 20%</span><span><i class="overlap" aria-hidden="true"></i>겹침</span>
         </div>
-        <p class="model-support-note" title="각 prior의 격자에서 밀도가 높은 위치부터 확률질량 95%를 포함한 뒤, 그 안의 위치를 같은 비중으로 비교">확률질량 95% · 위치별 동일 비중</p>
       </div>
       <div class="model-overlap-pair" id="model-spatial" data-ui="spatial">
         ${Object.entries(PRIORS).map(([prior, label]) => `
@@ -108,7 +107,7 @@ export function createModelScene(host, controls) {
       onInvalidate() { layoutDirty = true; redraw(); },
     }),
   ]));
-  for (const button of modelButtons) button.addEventListener("click", () => { model = button.dataset.model; controls.modelChanged?.(model); redraw(); });
+  for (const button of modelButtons) button.addEventListener("click", () => { model = button.dataset.model; redraw(); });
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
   for (const prior of Object.keys(PRIORS)) {
     const view = views[prior], canvas = view.canvas;

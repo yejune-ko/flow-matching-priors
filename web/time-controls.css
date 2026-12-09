@@ -23,38 +23,23 @@
 .time-control input[type="range"]::-webkit-slider-thumb { width:18px; height:18px; margin-top:-7.5px; }
 .time-control input[type="range"]::-moz-range-thumb { width:12px; height:12px; }
 .time-shortcuts { display:flex; align-items:center; gap:10px; }
-.time-shortcuts .time-jumps { display:flex; gap:4px; }
-.time-shortcuts .time-jumps button {
-  min-width:40px;
-  min-height:44px;
-  padding:7px 10px;
-  border-color:var(--line);
-  border-radius:6px;
-  background:#fff;
-  color:var(--ink);
-  font-size:.9375rem;
-  font-weight:500;
-  font-variant-numeric:tabular-nums;
-}
-.time-shortcuts .time-jumps button:hover { border-color:#8995a1; }
-.time-shortcuts .time-jumps button[aria-pressed="true"] { background:#edf0f3; border-color:#87939f; }
+.time-control[data-has-recommendation="false"] { grid-template-columns:46px auto 6.5ch minmax(90px,1fr); }
 .time-recommendation {
   display:inline-flex;
   align-items:center;
   justify-content:center;
   gap:10px;
   min-height:44px;
-  min-width:135px;
-  padding:8px 13px;
+  min-width:124px;
+  padding:8px 16px;
   border:1px solid #b6a3d2;
   border-radius:6px;
   background:#f4f0fa;
   color:#542c85;
   white-space:nowrap;
-  font-size:.875rem;
+  font-size:.9375rem;
   font-weight:600;
 }
-.time-recommendation strong { font-size:1rem; font-weight:700; font-variant-numeric:tabular-nums; }
 .time-recommendation:hover:not(:disabled) { background:#ece4f6; border-color:#79569e; }
 .time-recommendation[aria-pressed="true"] { background:#593783; border-color:#593783; color:#fff; }
 .time-recommendation[aria-pressed="true"]:hover:not(:disabled) { background:#4c2d73; border-color:#4c2d73; }
@@ -70,11 +55,10 @@
   #field .time-control { width:100%; }
 }
 @media(max-width:620px) {
-  .time-control { grid-template-columns:44px auto 6.5ch minmax(0,1fr); gap:10px; }
+  .time-control,.time-control[data-has-recommendation="false"] { grid-template-columns:44px auto 6.5ch minmax(0,1fr); gap:10px; }
   .time-control .play-button { width:44px; height:44px; }
   .time-control .time-label { font-size:.875rem; }
   .time-control .range-wrap { gap:8px; }
   .time-shortcuts { grid-column:1 / -1; justify-content:flex-end; gap:10px; }
-  .time-shortcuts .time-jumps button { min-width:44px; }
-  .time-recommendation { min-width:140px; }
+  .time-recommendation { min-width:124px; }
 }

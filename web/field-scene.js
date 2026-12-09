@@ -1,5 +1,5 @@
 import { densityDomain } from "./density-domain.js?v=compact-analysis-1";
-import { createSpatialSurface, flatProjection } from "./spatial-surface.js?v=compact-analysis-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=talk-focus-1";
 import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=compact-analysis-1";
 
 const PRIORS = ["gaussian", "gmm"];
@@ -29,7 +29,6 @@ function figureMarkup(prior) {
     <div class="field-variance-panel">
       <div class="field-variance-heading"><strong>속도 분산</strong><span class="field-point-value" title="선택 위치의 조건부 속도 분산"><span data-domain-status>선택점</span> <output data-variance aria-live="off">—</output></span></div>
       <div class="field-surface"></div>
-      <div class="field-main-route-key">점선: 출발–도착 경로</div>
     </div>
     <div class="field-routes"></div>
   </figure>`;
@@ -131,14 +130,14 @@ function contextArrow(start, end, unitsPerPixel, targetOutside, radius) {
     path += `M${tx - ux * head - uy * head * .48} ${ty - uy * head + ux * head * .48}L${tx} ${ty}L${tx - ux * head + uy * head * .48} ${ty - uy * head - ux * head * .48}`;
   }
   // A route touching only the boundary has zero visible length: leave the
-  // current point and outside-range note, rather than inventing a shaft.
+  // current point, rather than inventing a shaft.
   return path;
 }
 
 function routeMarkup(source, target) {
   const color = pairColor(source, target);
   return `<button type="button" class="field-route" data-route="${source}-${target}" data-source="${source}" data-target="${target}" style="--route-color:${color}" aria-label="Source ${source + 1}에서 Target ${target + 1}로 연결되는 조건부 속도 강조">
-    <i class="field-route-swatch" aria-hidden="true"></i><span>S${source + 1}<span aria-hidden="true">→</span>T${target + 1}</span><span class="field-route-weight" aria-live="off">—</span></button>`;
+    <i class="field-route-swatch" aria-hidden="true"></i><span>S${source + 1}<span aria-hidden="true">→</span>T${target + 1}</span></button>`;
 }
 
 function arrow(plane, x0, y0, x1, y1, color, width, dashed = false) {
@@ -255,8 +254,7 @@ function drawSelectedRoute(plane, point, pair, axis, time, markers = false) {
 }
 
 function contextMarkup(prior, pairOrder) {
-  return `<div class="field-context-stages">${CONTEXT_STAGES.map(stage => `<div class="field-context-stage" data-context-stage="${stage}"><div class="field-context-heading"><strong>${{ source: "출발", current: "현재 · 평균 경로", target: "도착" }[stage]}</strong><small ${stage === "current" ? 'data-context-time hidden' : ""}>${stage === "source" ? "t = 0" : stage === "target" ? "t = 1" : ""}</small></div><svg class="field-context" data-context-plot="${stage}" viewBox="0 0 ${CONTEXT.box} ${CONTEXT.box}" ${stage === "current" ? 'role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"' : 'role="img"'} aria-label="${NAME[prior]} ${{ source: "출발 분포와 출발 조건부 평균", current: "현재 분포와 조건부 평균 경로. 마우스로 위치 이동, 클릭으로 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 해제.", target: "도착 분포와 도착 조건부 평균" }[stage]}"></svg></div>`).join("")}</div>
-        <div class="field-context-range"><span data-context-range></span><span data-context-outside>범위 밖 점 생략</span></div>
+  return `<div class="field-context-stages">${CONTEXT_STAGES.map(stage => `<div class="field-context-stage" data-context-stage="${stage}"><div class="field-context-heading"><strong>${{ source: "출발", current: "현재 · 평균 경로", target: "도착" }[stage]}</strong></div><svg class="field-context" data-context-plot="${stage}" viewBox="0 0 ${CONTEXT.box} ${CONTEXT.box}" ${stage === "current" ? 'role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"' : 'role="img"'} aria-label="${NAME[prior]} ${{ source: "출발 분포와 출발 조건부 평균", current: "현재 분포와 조건부 평균 경로. 마우스로 위치 이동, 클릭으로 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 해제.", target: "도착 분포와 도착 조건부 평균" }[stage]}"></svg></div>`).join("")}</div>
         <div class="field-route-list" style="--route-columns:${new Set(pairOrder.map(([, target]) => target)).size}" aria-label="성분쌍과 선택한 위치에서의 조건부 확률">${pairOrder.map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
 }
 
@@ -267,13 +265,12 @@ export function createFieldScene(host, controls) {
   host.innerHTML = `<div class="field-stage" aria-busy="true"><p class="field-loading" role="status">지도를 불러오는 중…</p>
     <div class="field-body" inert>
       <div class="field-toolbar">
-        <div class="field-scale" aria-label="확률질량 95% 영역의 속도 분산, 모든 target과 prior 및 시간에 공통인 0부터 12까지의 선형 색상"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${scaleTicks(VARIANCE_LIMIT)}</div></div><span class="field-scale-fixed" title="격자 내 밀도 높은 위치부터 확률질량 95%를 포함">확률질량 95% · 공통 눈금</span></div>
-        <div class="field-pin-controls"><span class="field-coords" aria-live="off"></span><span class="field-pin-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span data-pin-status>클릭으로 고정</span></span><button type="button" class="field-unpin" disabled>고정 해제</button></div>
+        <div class="field-scale" aria-label="확률질량 95% 영역의 속도 분산, 모든 target과 prior 및 시간에 공통인 0부터 12까지의 선형 색상"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${scaleTicks(VARIANCE_LIMIT)}</div></div></div>
+        <div class="field-pin-controls"><span class="field-pin-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span data-pin-status>클릭으로 고정</span></span><button type="button" class="field-unpin" disabled>고정 해제</button></div>
       </div>
       <div class="field-maps">${PRIORS.map(figureMarkup).join("")}</div>
       <div class="field-legend">
-        <span><i class="field-conditional-key" aria-hidden="true"></i>조건부 속도</span><span><i class="field-marginal-key" aria-hidden="true"></i>평균 속도</span><span title="선택한 위치에서 성분쌍의 조건부 확률 (posterior)">굵기·진하기: 확률</span><span class="field-continuation-key">이중 화살촉: 범위 밖</span>
-        <span class="field-vector-scale"><i aria-hidden="true"></i>속도 1</span>
+        <span><i class="field-conditional-key" aria-hidden="true"></i>조건부 속도</span><span><i class="field-marginal-key" aria-hidden="true"></i>평균 속도</span><span>굵을수록 높은 확률</span>
       </div>
       <div class="field-context-caption"><span class="field-context-marker-row"><b>조건부 평균</b><span><i class="field-marker-source" aria-hidden="true"></i>출발</span><span><i class="field-marker-target" aria-hidden="true"></i>도착</span></span><span class="field-context-marker-row"><span><i class="field-marker-current" aria-hidden="true"></i>현재 위치</span><span><i class="field-marker-component" aria-hidden="true"></i>성분 평균</span></span></div>
       <span class="field-keyboard-status field-sr-only" role="status" aria-live="polite"></span>
@@ -389,7 +386,6 @@ export function createFieldScene(host, controls) {
     const center = plotPoint(xx, yy), images = contextImages(prior, extent);
     const clipId = stage => `field-context-${prior}-${stage}`;
     const routes = { source: [], current: [], target: [] };
-    let outside = false;
     for (const pair of [...details.pairs].sort((a, b) => (a.key === selected?.key) - (b.key === selected?.key) || a.weight - b.weight)) {
       // These are conditional endpoint means, not the mixture component means.
       const x0 = xx - time * pair.velocity[0], y0 = yy - time * pair.velocity[1];
@@ -400,7 +396,6 @@ export function createFieldScene(host, controls) {
       const width = (crowded ? 1.6 + 2.1 * Math.sqrt(weight) : 2.2 + 1.5 * weight) + (highlighted ? .6 : 0), radius = highlighted ? 2.7 : 2.3;
       const sourceOutside = Math.abs(x0) > extent || Math.abs(y0) > extent;
       const targetOutside = Math.abs(x1) > extent || Math.abs(y1) > extent;
-      if ((sourceOutside || targetOutside) && (!selected || highlighted)) outside = true;
       for (const stage of CONTEXT_STAGES) {
         const startDot = !sourceOutside && stage !== "target" ? `<circle class="field-context-source" data-conditional-endpoint="source" cx="${start[0]}" cy="${start[1]}" r="${radius * units[stage]}"/>` : "";
         const endDot = !targetOutside && stage !== "source" ? `<circle data-conditional-endpoint="target" cx="${end[0]}" cy="${end[1]}" r="${radius * units[stage]}"/>` : "";
@@ -424,15 +419,9 @@ export function createFieldScene(host, controls) {
       }
     }
     plots.current.dataset.ix = point.ix; plots.current.dataset.iy = point.iy;
-    node.querySelector("[data-context-time]").textContent = `t = ${num(time, 4)}`;
-    node.querySelector("[data-context-range]").textContent = `축 ±${extent} 고정`;
-    node.querySelector("[data-context-range]").title = "모든 분포는 같은 좌표 범위를 사용하며, 현재 분포를 더 크게 표시합니다.";
-    const outsideNote = node.querySelector("[data-context-outside]");
-    outsideNote.style.visibility = outside ? "visible" : "hidden";
-    outsideNote.title = "범위 밖 조건부 평균은 점을 옮기지 않고 생략하며, 경로는 경계에서 자릅니다.";
     for (const button of node.querySelectorAll("[data-route]")) {
       const pair = details.pairs.find(item => item.key === button.dataset.route);
-      button.querySelector(".field-route-weight").textContent = posteriorText(pair.weight);
+      button.title = `${pair.label} · ${posteriorText(pair.weight)}`;
       button.classList.toggle("is-active", selected?.key === pair.key);
       button.setAttribute("aria-label", `${pair.label}, 조건부 확률 ${posteriorText(pair.weight)}, 조건부 속도 강조`);
     }
@@ -555,7 +544,6 @@ export function createFieldScene(host, controls) {
     // when the selected point changes. Clip out-of-domain paths instead.
     const contextExtent = Math.max(Math.abs(index.axis[0]), Math.abs(index.axis.at(-1)));
     find(".field-body").dataset.view = mode;
-    let rulerLength = 0;
     for (const [prior, { node, view }] of maps) {
       const mapRect = node.querySelector(".field-surface").getBoundingClientRect();
       const contextVisible = visibleRect(node.querySelector(".field-components").getBoundingClientRect()), mapVisible = visibleRect(mapRect);
@@ -565,7 +553,6 @@ export function createFieldScene(host, controls) {
       node.querySelector("[data-domain-status]").textContent = analysis?.support[pointIndex] ? "선택점" : "영역 밖";
       const active = activeRoute(), activeKey = active?.prior === prior ? active.key : null;
       const activePair = details[prior].pairs.find(pair => pair.key === activeKey);
-      node.querySelector(".field-main-route-key").classList.toggle("is-active", Boolean(activePair && plane?.mode === "flat"));
       drawSelectedRoute(plane, point, activePair, index.axis, ctx.time);
       drawVelocities(plane, point, details[prior], index.axis, activeKey);
       drawSelectedRoute(plane, point, activePair, index.axis, ctx.time, true);
@@ -573,11 +560,8 @@ export function createFieldScene(host, controls) {
       if (contextVisible || visibleRect(node.querySelector(".field-routes").getBoundingClientRect())) updateRoutes(prior, node, details[prior], contextExtent);
       node.dataset.contextMs = (performance.now() - contextStart).toFixed(1);
       node.querySelector("[data-variance]").textContent = num(details[prior].variance);
-      rulerLength = flatProjection(mapRect.width, mapRect.height, index.axis).side * VECTOR_SCALE / (index.axis.at(-1) - index.axis[0]);
     }
-    find(".field-vector-scale i").style.width = `${rulerLength}px`;
     const positionText = `x = (${num(index.axis[point.ix])}, ${num(index.axis[point.iy])})`;
-    find(".field-coords").textContent = positionText;
     if (announceKeyboard) {
       find(".field-keyboard-status").textContent = `${pointPinned ? "좌표 고정. " : ""}${positionText}. Gaussian 분산 ${num(details.gaussian.variance)}, GMM 분산 ${num(details.gmm.variance)}.`;
       announceKeyboard = false;

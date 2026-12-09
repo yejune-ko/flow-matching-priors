@@ -152,7 +152,6 @@ export function createPriorView(host,controls={}){
     for(const b of host.querySelectorAll("[data-prior-view]"))b.setAttribute("aria-pressed",String(b.dataset.priorView===mode));
     for(const b of host.querySelectorAll("[data-camera]"))b.setAttribute("aria-pressed",String(b.dataset.camera===view));
     $("#prior-camera").hidden=mode!=="density";
-    $("#prior-axis-note").textContent=mode==="density"?"같은 축척":"같은 목표 표본";
     $("#prior-contour-label").textContent=mode==="density"?"등고선":"밀도 등고선";
     for(const {canvas} of canvases)canvas.tabIndex=mode==="density"?0:-1;
   }
@@ -201,8 +200,6 @@ export function createPriorView(host,controls={}){
       if(mode==="density")drawDensity(canvas,axis,values,zMax,COLORS[prior],camera,contours,dpr);
       else scatter(canvas,axis,state.setup.samples[prior],state.time,COLORS[prior],{density:contours?values:null});
     }
-    const range=mode==="density"?"z: 0–"+zMax.toFixed(2):"",rangeNode=$("#prior-z-range");
-    if(rangeNode.textContent!==range)rangeNode.textContent=range;
   }
   return {render};
 }

@@ -124,10 +124,10 @@ vec3 varianceColor(FieldSample value) {
     float level = uLimit * float(i) / 6.0;
     if (!(uRange.x < level && level < uRange.y)) continue;
     float distance = abs(value.value - level) * uPaintSize / value.gradient;
-    float coverage = 1.0 - smoothRange(0.05, 0.95, distance);
+    float coverage = 1.0 - smoothRange(0.05, 0.8, distance);
     bool light = i >= (uSqrtColor ? 2 : 3);
     vec3 ink = light ? vec3(216.0, 237.0, 226.0) / 255.0 : vec3(40.0, 99.0, 78.0) / 255.0;
-    color = mix(color, ink, coverage * (light ? 0.55 : 0.42));
+    color = mix(color, ink, coverage * 0.24);
   }
   return color;
 }
@@ -181,7 +181,7 @@ void main() {
       float de = max(1e-12, den.gradient * 0.55 / uPaintSize);
       alpha = smoothRange(uDensityCutoff - de, uDensityCutoff + de, den.value);
       if (alpha <= 0.0) discard;
-      color = mix(color, uSupportInk, contourCoverage(den, uDensityCutoff, 1.0) * 0.75);
+      color = mix(color, uSupportInk, contourCoverage(den, uDensityCutoff, 1.0) * 0.45);
     }
   }
   if (uSurface) {
