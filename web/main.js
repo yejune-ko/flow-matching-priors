@@ -1,8 +1,8 @@
-import { drawHero } from "./hero.js?v=asymmetric-targets-1";
-import { createPriorView } from "./prior-density.js?v=asymmetric-targets-1";
-import { createFieldScene } from "./field-scene.js?v=asymmetric-targets-1";
-import { createModelScene } from "./model-scene.js?v=asymmetric-targets-1";
-import { createPlaybackData } from "./playback-data.js?v=asymmetric-targets-1";
+import { drawHero } from "./hero.js?v=compact-analysis-1";
+import { createPriorView } from "./prior-density.js?v=compact-analysis-1";
+import { createFieldScene } from "./field-scene.js?v=compact-analysis-1";
+import { createModelScene } from "./model-scene.js?v=compact-analysis-1";
+import { createPlaybackData } from "./playback-data.js?v=compact-analysis-1";
 
 const byId = id => document.getElementById(id);
 const state = {
@@ -15,7 +15,7 @@ const PLAYBACK_MS = 8000;
 let store, playing = false, paintId = 0, playbackId = 0, seekVersion = 0, playVersion = 0;
 let clockStart = 0, clockTime = 0, upgradePending = null, requestedIndex = null;
 let catalog, loadVersion = 0, pendingLoad = null;
-const catalogURL = new URL("./data/targets/index.json", document.baseURI);
+const catalogURL = new URL("./data/targets/index.json?v=compact-analysis-1", document.baseURI);
 const targetSelect = byId("target-select");
 const playbackAhead = () => store?.recommendedLookahead || 28;
 
@@ -252,7 +252,7 @@ function updateReading() {
   const distance = document.documentElement.scrollHeight - window.innerHeight;
   byId("reading-progress").style.transform = `scaleX(${distance > 0 ? Math.min(1, Math.max(0, window.scrollY / distance)) : 0})`;
   let active = "";
-  for (const section of chapters) if (section.getBoundingClientRect().top <= window.innerHeight * .42) active = section.id;
+  for (const section of [...chapters, byId("results")]) if (section.getBoundingClientRect().top <= window.innerHeight * .42) active = section.id;
   for (const link of document.querySelectorAll("[data-chapter]")) {
     if (link.dataset.chapter === active) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");

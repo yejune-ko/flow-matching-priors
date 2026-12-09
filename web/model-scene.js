@@ -1,10 +1,10 @@
-import { OVERLAP_STYLE } from "./theme.js?v=asymmetric-targets-1";
-import { createSpatialSurface } from "./spatial-surface.js?v=asymmetric-targets-1";
+import { densityDomain } from "./density-domain.js?v=compact-analysis-1";
+import { OVERLAP_STYLE } from "./theme.js?v=compact-analysis-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=compact-analysis-1";
 
 const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
 const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
 const PALETTE = OVERLAP_STYLE;
-const INITIAL_CAMERA = Object.freeze({ az: -.72, el: .7 });
 
 function number(value, decimals = 3) {
   if (!Number.isFinite(value)) return "—";
@@ -25,19 +25,11 @@ function frameMatches(frame, state) {
 // Density determines only the analysis domain. All grid positions inside it have equal weight.
 // Errors are the stored per-gridpoint mean squared errors across training seeds.
 export function spatialOverlap(density, variance, errors, coverage = .95, topFraction = .2) {
-  const n = density.length, support = new Uint8Array(n);
-  const byDensity = Array.from({ length: n }, (_, i) => i)
-    .filter(i => Number.isFinite(density[i]) && density[i] > 0)
-    .sort((a, b) => density[b] - density[a]);
-  const total = byDensity.reduce((sum, i) => sum + density[i], 0);
-  if (!total || variance.length !== n || errors.length !== n) return null;
-  let mass = 0, densityCutoff = 0;
-  for (const i of byDensity) {
-    mass += density[i]; densityCutoff = density[i];
-    if (mass >= coverage * total) break;
-  }
-  const domain = byDensity.filter(i => density[i] >= densityCutoff);
-  for (const i of domain) support[i] = 1;
+  const n = density.length;
+  if (variance.length !== n || errors.length !== n) return null;
+  const region = densityDomain(density, coverage);
+  if (!region) return null;
+  const { support, domain, densityCutoff } = region;
   function upperMask(values) {
     const sorted = domain.map(i => values[i]).filter(Number.isFinite).sort((a, b) => a - b);
     const mask = new Uint8Array(n);
@@ -76,11 +68,7 @@ export function createModelScene(host, controls) {
           <div class="model-chooser"><span>모델</span><div class="model-choice" role="group" aria-label="비교할 학습 모델">
             <button type="button" data-model="cfm" aria-pressed="true">CFM</button><button type="button" data-model="oracle" aria-pressed="false">Oracle</button>
           </div></div>
-          <div class="model-chooser"><span>보기</span><div class="model-choice" role="group" aria-label="겹침 지도 보기">
-            <button type="button" data-model-view="flat" aria-pressed="true">평면</button><button type="button" data-model-view="surface" aria-pressed="false">입체</button>
-          </div></div>
         </div>
-        <div class="model-surface-tools" data-ui="surface-tools" hidden><span>높이: 속도 분산</span><button type="button" data-ui="reset-camera">시점 초기화</button></div>
       </div>
       <div class="model-view-notes">
         <div class="model-legend" aria-label="지도 범례">
@@ -100,7 +88,7 @@ export function createModelScene(host, controls) {
       <div class="model-map-foot"><p>높은 분산 영역 중 오차도 큰 비율</p><output data-ui="coordinates" hidden></output></div>
     </div>`;
   const ui = Object.fromEntries([...host.querySelectorAll("[data-ui]")].map(element => [element.dataset.ui, element]));
-  const modelButtons = [...host.querySelectorAll("[data-model]")], viewButtons = [...host.querySelectorAll("[data-model-view]")];
+  const modelButtons = [...host.querySelectorAll("[data-model]")];
   for (const name of ["variance", "error", "overlap", "support"]) {
     host.style.setProperty(`--model-${name}`, PALETTE[name]);
     host.style.setProperty(`--model-${name}-outline`, PALETTE[`${name}Outline`]);
@@ -108,7 +96,7 @@ export function createModelScene(host, controls) {
   host.style.setProperty("--model-hatch", `color-mix(in srgb, ${PALETTE.hatch} ${100 * PALETTE.hatchOpacity}%, transparent)`);
   host.style.setProperty("--model-hatch-spacing", `${PALETTE.hatchSpacing}px`);
   host.style.setProperty("--model-hatch-width", `${PALETTE.hatchWidth}px`);
-  let state, receivedState, lastReadyState, model = "cfm", viewMode = "flat", camera = { ...INITIAL_CAMERA }, inspectPoint = false, layoutDirty = true;
+  let state, receivedState, lastReadyState, model = "cfm", inspectPoint = false, layoutDirty = true;
   let lastField, lastError, lastModel, lastPointKey, lastErrorMessage, lastTimeIndex, lastPlaying, lastBuffering, lastVisibilityKey;
   let lastSetup, lastIndex, lastModelIndex, lastVarianceLimit;
   let analyses = { gaussian: null, gmm: null };
@@ -117,21 +105,10 @@ export function createModelScene(host, controls) {
   const views = Object.fromEntries(Object.entries(PRIORS).map(([prior, label]) => [prior,
     createSpatialSurface(ui[`${prior}-surface`], {
       label: `${label}의 분산과 오차 영역`,
-      onCamera(nextCamera) { camera = { ...nextCamera }; layoutDirty = true; redraw(); },
       onInvalidate() { layoutDirty = true; redraw(); },
     }),
   ]));
-  function syncView() {
-    host.dataset.modelView = viewMode;
-    for (const button of viewButtons) attributeIfChanged(button, "aria-pressed", button.dataset.modelView === viewMode);
-    ui["surface-tools"].hidden = viewMode !== "surface";
-  }
   for (const button of modelButtons) button.addEventListener("click", () => { model = button.dataset.model; redraw(); });
-  for (const button of viewButtons) button.addEventListener("click", () => {
-    viewMode = button.dataset.modelView; layoutDirty = true; syncView(); redraw();
-  });
-  ui["reset-camera"].addEventListener("click", () => { camera = { ...INITIAL_CAMERA }; layoutDirty = true; redraw(); });
-  syncView();
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
   for (const prior of Object.keys(PRIORS)) {
     const view = views[prior], canvas = view.canvas;
@@ -143,14 +120,6 @@ export function createModelScene(host, controls) {
     });
     canvas.addEventListener("keydown", event => {
       if (!state?.localIndex || event.defaultPrevented) return;
-      if (view.mode === "surface") {
-        if (event.key === "Home") { event.preventDefault(); camera = { ...INITIAL_CAMERA }; }
-        else if (directions[event.key]) {
-          event.preventDefault(); const [dx, dy] = directions[event.key];
-          camera = { az: camera.az + dx * .1, el: Math.max(.16, Math.min(1.45, camera.el + dy * .08)) };
-        } else return;
-        layoutDirty = true; redraw(); return;
-      }
       if (!directions[event.key]) return;
       event.preventDefault(); inspectPoint = true;
       const [dx, dy] = directions[event.key], max = state.localIndex.axis.length - 1, clip = value => Math.max(0, Math.min(max, value));
@@ -242,13 +211,12 @@ export function createModelScene(host, controls) {
         density: field?.density ?? null,
         errors: state.errorFrame?.errors[prior][model] ?? null,
         analysis: data,
-        mode: viewMode,
+        mode: "flat",
         playing,
-        camera,
         point: inspectPoint ? state.point : null,
         loadingText: state.error ? "데이터를 읽지 못했습니다" : "불러오는 중…",
       });
-      const interaction = viewMode === "surface" ? "높이는 속도 분산. 드래그나 방향키로 회전하고 Home으로 시점을 초기화한다. 클릭해 위치를 선택한다." : "클릭하거나 방향키로 위치를 선택한다.";
+      const interaction = "클릭하거나 방향키로 위치를 선택한다.";
       attributeIfChanged(views[prior].canvas, "aria-label", `${PRIORS[prior]} · ${MODEL_NAMES[model]} · t=${state.time.toFixed(4)}. 겹침 ${data ? percent(data.overlap) : "—"}. ${interaction}`);
       const pointReadout = ui[`${prior}-point`]; if (pointReadout.hidden !== !inspectPoint) pointReadout.hidden = !inspectPoint;
       if (inspectPoint) {
@@ -257,8 +225,6 @@ export function createModelScene(host, controls) {
           `분산 ${number(state.fieldFrame[prior].variance[i])} · 오차 ${number(state.errorFrame.errors[prior][model][i])}`);
       }
     }
-    const hideTools = viewMode !== "surface";
-    if (ui["surface-tools"].hidden !== hideTools) ui["surface-tools"].hidden = hideTools;
     if (ui.coordinates.hidden !== !inspectPoint) ui.coordinates.hidden = !inspectPoint;
     if (inspectPoint) textIfChanged(ui.coordinates, `x = (${state.localIndex.axis[state.point.ix]}, ${state.localIndex.axis[state.point.iy]})`);
     lastField = state.fieldFrame; lastError = state.errorFrame; lastModel = model; lastPointKey = pointKey;

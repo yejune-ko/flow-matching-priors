@@ -17,8 +17,6 @@
 .model-legend .high-error { border-color: var(--model-error-outline); background: var(--model-error); }
 .model-legend .overlap { border-color: var(--model-overlap-outline); background-color: var(--model-overlap); background-image: repeating-linear-gradient(135deg, transparent 0 calc(var(--model-hatch-spacing) - var(--model-hatch-width)), var(--model-hatch) calc(var(--model-hatch-spacing) - var(--model-hatch-width)) var(--model-hatch-spacing)); }
 .model-support-note { margin: 0; color: var(--muted, #52606d); font-size: .875rem; line-height: 1.6; word-break: keep-all; }
-.model-surface-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 40px; color: var(--muted, #52606d); font-size: .875rem; }
-.model-surface-tools button { min-height: 40px; padding: 8px 0; border: 0; background: none; color: var(--ink, #18232d); font: inherit; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .model-overlap-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 32px; scroll-margin-top: 125px; }
 .model-overlap-panel { margin: 0; min-width: 0; }
 .model-overlap-panel figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; min-height: 56px; padding: 12px 0 8px; border-top: 1px solid #b9c2ca; }
@@ -27,7 +25,6 @@
 .model-overlap-reading > span { color: var(--muted, #52606d); font-size: .875rem; }
 .model-overlap-reading > output { min-width: 5.5ch; color: var(--model-overlap, #34434f); font: 600 1.5rem/1.2 var(--sans, sans-serif); letter-spacing: normal; font-variant-numeric: tabular-nums; text-align: right; }
 .model-map-stage.spatial-surface { width: 100%; aspect-ratio: 1.04; }
-[data-model-view="surface"] .model-map-stage.spatial-surface { aspect-ratio: 1.16; }
 .model-map-note, .model-point-reading { display: block; margin: 8px 0 0; color: var(--muted, #52606d); font-size: .875rem; line-height: 1.6; word-break: keep-all; }
 .model-point-reading { font-variant-numeric: tabular-nums; }
 .model-map-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; margin-top: 20px; color: var(--muted, #52606d); font-size: .875rem; line-height: 1.6; }
@@ -49,10 +46,9 @@
   .model-controls { gap: 12px; }
   .model-chooser { gap: 8px; }
   .model-choice button { padding-inline: 12px; }
-  .model-surface-tools { width: 100%; justify-content: space-between; }
   .model-overlap-panel figcaption { min-height: 52px; padding-top: 10px; }
   .model-overlap-reading > output { font-size: 1.375rem; }
   .model-legend { gap: 8px 14px; }
   .model-map-foot { gap: 8px; margin-top: 16px; }
 }
-@media (pointer: coarse) { .model-choice button, .model-surface-tools button { min-height: 44px; } }
+@media (pointer: coarse) { .model-choice button { min-height: 44px; } }

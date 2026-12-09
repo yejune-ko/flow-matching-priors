@@ -7,7 +7,7 @@
   "targets": [
     {
       "id": "bimodal",
-      "label": "두 모드",
+      "label": "GMM-2",
       "components": 2,
       "setup": "../prior_comparison/setup.json",
       "playback": "../playback/index.json.gz",
@@ -19,7 +19,7 @@
     },
     {
       "id": "asymmetric3",
-      "label": "비대칭 3",
+      "label": "GMM-3",
       "components": 3,
       "setup": "asymmetric3/prior_comparison/setup.json",
       "playback": "asymmetric3/playback/index.transport.json",
@@ -31,7 +31,7 @@
     },
     {
       "id": "asymmetric4",
-      "label": "비대칭 4",
+      "label": "GMM-4",
       "components": 4,
       "setup": "asymmetric4/prior_comparison/setup.json",
       "playback": "asymmetric4/playback/index.transport.json",

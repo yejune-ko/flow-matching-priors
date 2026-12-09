@@ -1,7 +1,7 @@
-import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=asymmetric-targets-1";
-import { createCanvasSurface } from "./canvas-surface.js?v=asymmetric-targets-1";
-import { makeVarianceTexture } from "./variance-texture.js?v=asymmetric-targets-1";
-import { createFieldGPU } from "./field-gpu.js?v=asymmetric-targets-1";
+import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=compact-analysis-1";
+import { createCanvasSurface } from "./canvas-surface.js?v=compact-analysis-1";
+import { makeVarianceTexture } from "./variance-texture.js?v=compact-analysis-1";
+import { createFieldGPU } from "./field-gpu.js?v=compact-analysis-1";
 
 const preparedFields = new WeakMap();
 const preparedLRU = new Map();
@@ -151,7 +151,7 @@ function prepare(spec) {
   // Limit retained sizes so repeatedly resizing a page cannot grow the cache.
   const paintSize = Math.max(8, Math.round((spec.paintSize || 640) / 8) * 8);
   const textureSize = spec.playing ? PLAYBACK_TEXTURE_SIZE : 0;
-  const style = [spec.kind, spec.limit, spec.color, spec.colorScale || "linear", palette, paintSize, textureSize].join("/");
+  const style = [spec.kind, spec.limit, spec.color, spec.colorScale || "linear", spec.analysis?.densityCutoff ?? "", palette, paintSize, textureSize].join("/");
   if (!styles.has(style)) {
     const texture = makeTexture({ ...spec, paintSize, textureSize });
     if (styles.size >= 3) dropPrepared(styles.values().next().value);
@@ -420,7 +420,7 @@ export function createSpatialSurface(host, options = {}) {
       bg.clearRect(0, 0, width, height);
       if (gpu) {
         if (mode === "surface") mapFloorLayer(bg, frame);
-        else if (spec.kind === "overlap") flatMapGuides(bg, frame);
+        else if (spec.kind === "overlap" || spec.analysis) flatMapGuides(bg, frame);
         else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
         try {
           if (!gpu.draw(spec, frame)) throw new Error("The GPU context is unavailable");
@@ -434,16 +434,16 @@ export function createSpatialSurface(host, options = {}) {
         mapFloorLayer(bg, frame, data.footprint);
         if (gl) gl.draw(data, projection.matrix); else software.draw(data, frame);
       } else {
-        if (spec.kind === "overlap") flatMapGuides(bg, frame);
+        if (spec.kind === "overlap" || spec.analysis) flatMapGuides(bg, frame);
         else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
         bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = spec.playing ? "low" : "high";
         bg.drawImage(data.texture, frame.left, frame.top, frame.side, frame.side);
-        if (spec.kind === "variance") varianceMapGuides(bg, frame);
+        if (spec.kind === "variance" && !spec.analysis) varianceMapGuides(bg, frame);
       }
       pickVertices = null;
       lastData = data; lastBaseKey = key; lastMode = mode;
     }
-    if (gpu && mode === "flat" && spec.kind === "variance") varianceMapGuides(ctx, frame);
+    if (gpu && mode === "flat" && spec.kind === "variance" && !spec.analysis) varianceMapGuides(ctx, frame);
     axes(ctx, frame, spec.limit, true); cursor(ctx, frame, spec);
     host.dataset.renderMs = (performance.now() - renderStart).toFixed(1);
     return frame;

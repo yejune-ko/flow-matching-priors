@@ -21,9 +21,22 @@ export function makeVarianceTexture(spec, sample) {
   const sqrtColor = spec.colorScale === "sqrt";
   const levels = [1, 2, 3, 4, 5].map(step => ({ value: spec.limit * step / 6, light: step >= (sqrtColor ? 2 : 3) }))
     .filter(level => minimum < level.value && level.value < maximum);
-  const darkInk = rgb("#28634e"), lightInk = rgb("#d8ede2");
+  const darkInk = rgb("#28634e"), lightInk = rgb("#d8ede2"), supportInk = rgb("#aeb7c1");
+  const masked = Boolean(spec.analysis && spec.density);
   for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-    const value = sample(spec.values, n, (col + .5) / size, 1 - (row + .5) / size);
+    const u = (col + .5) / size, v = 1 - (row + .5) / size;
+    let alpha = 1, edge = 0;
+    if (masked) {
+      const den = sample(spec.density, n, u, v), cut = spec.analysis.densityCutoff;
+      const de = Math.max(1e-12, den.gradient * .55 / paintSize);
+      alpha = smooth(cut - de, cut + de, den.value);
+      if (alpha <= 0) continue;
+      if (den.gradient >= 1e-12) {
+        const distance = Math.abs(den.value - cut) * paintSize / den.gradient;
+        edge = .75 * (1 - smooth(0, 1, distance));
+      }
+    }
+    const value = sample(spec.values, n, u, v);
     const linear = clamp(value.value / spec.limit), t = sqrtColor ? Math.sqrt(linear) : linear;
     let segment = 0;
     while (segment < stops.length - 2 && t > stops[segment + 1][0]) segment++;
@@ -38,8 +51,9 @@ export function makeVarianceTexture(spec, sample) {
       const opacity = coverage * (light ? .55 : .42);
       for (let k = 0; k < 3; k++) color[k] += (ink[k] - color[k]) * opacity;
     }
+    if (edge) for (let k = 0; k < 3; k++) color[k] += (supportInk[k] - color[k]) * edge;
     const offset = (row * size + col) * 4;
-    image.data[offset] = color[0]; image.data[offset + 1] = color[1]; image.data[offset + 2] = color[2]; image.data[offset + 3] = 255;
+    image.data[offset] = color[0]; image.data[offset + 1] = color[1]; image.data[offset + 2] = color[2]; image.data[offset + 3] = Math.round(alpha * 255);
   }
   context.putImageData(image, 0, 0);
   return canvas;

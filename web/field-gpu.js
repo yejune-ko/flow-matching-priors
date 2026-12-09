@@ -176,6 +176,13 @@ void main() {
     color = mix(color, uSupportInk, contourCoverage(den, uDensityCutoff, 1.0) * (1.0 - both));
   } else {
     color = varianceColor(sampleField(uVarianceField, vUV));
+    if (uKind == 2) {
+      FieldSample den = sampleField(uDensityField, vUV);
+      float de = max(1e-12, den.gradient * 0.55 / uPaintSize);
+      alpha = smoothRange(uDensityCutoff - de, uDensityCutoff + de, den.value);
+      if (alpha <= 0.0) discard;
+      color = mix(color, uSupportInk, contourCoverage(den, uDensityCutoff, 1.0) * 0.75);
+    }
   }
   if (uSurface) {
     if (alpha < 0.35) discard;
@@ -270,7 +277,7 @@ export function createFieldGPU(canvas) {
       gl.uniform1i(u.uStopCount, stops.length); gl.uniform1fv(u["uStopPositions[0]"], positions); gl.uniform3fv(u["uStopColors[0]"], colors);
       paletteKey = nextPalette;
     }
-    gl.uniform1i(u.uGridSize, n); gl.uniform1i(u.uSurface, surfaceMode); gl.uniform1i(u.uKind, isOverlap ? 1 : 0);
+    gl.uniform1i(u.uGridSize, n); gl.uniform1i(u.uSurface, surfaceMode); gl.uniform1i(u.uKind, isOverlap ? 1 : spec.analysis && spec.density ? 2 : 0);
     gl.uniform1i(u.uSqrtColor, !isOverlap && spec.colorScale === "sqrt");
     gl.uniform1f(u.uSpan, frame.span); gl.uniform1f(u.uZScale, frame.span * .58 / spec.limit);
     gl.uniform1f(u.uLimit, spec.limit); gl.uniform1f(u.uPaintSize, Math.max(8, Math.round(frame.side / 8) * 8));
