@@ -1,6 +1,6 @@
 import { drawHero } from "./hero.js?v=surface-context-1";
 import { createPriorView } from "./prior-density.js?v=surface-context-1";
-import { createFieldScene } from "./field-scene.js?v=surface-context-1";
+import { createFieldScene } from "./field-scene.js?v=fixed-context-1";
 import { createModelScene } from "./model-scene.js?v=surface-context-1";
 
 const byId = id => document.getElementById(id);

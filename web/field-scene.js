@@ -278,6 +278,9 @@ export function createFieldScene(host, controls) {
     const xx = index.axis[point.ix], yy = index.axis[point.iy], scale = 104 / (2 * extent);
     const plotPoint = (offset, x, y) => [offset + 60 + x * scale, 60 - y * scale];
     const center = plotPoint(150, xx, yy), images = contextImages(prior, extent);
+    const clipId = offset => `field-context-${prior}-${offset}`;
+    const clips = `<defs>${[0, 150, 300].map(offset => `<clipPath id="${clipId(offset)}"><rect x="${offset + 8}" y="8" width="104" height="104"/></clipPath>`).join("")}</defs>`;
+    let outside = false;
     const backgrounds = [0, 150, 300].map((offset, i) => `<image href="${images[i]}" x="${offset + 8}" y="8" width="104" height="104"/><path class="field-mini-axis" d="M${offset + 8} 60H${offset + 112}M${offset + 60} 8V112"/><rect class="field-mini-frame" x="${offset + 8}" y="8" width="104" height="104"/>`).join("");
     const routeLines = [...details.pairs].sort((a, b) => (a.key === selected?.key) - (b.key === selected?.key) || a.weight - b.weight).map(pair => {
       const x0 = xx - time * pair.velocity[0], y0 = yy - time * pair.velocity[1];
@@ -290,17 +293,28 @@ export function createFieldScene(host, controls) {
       const ux = length > 0 ? dx / length : 0, uy = length > 0 ? dy / length : 0, head = Math.min(6, length * .24);
       const headPath = length > .5 ? `M${end[0] - ux * head - uy * head * .5} ${end[1] - uy * head + ux * head * .5}L${end[0]} ${end[1]}L${end[0] - ux * head + uy * head * .5} ${end[1] - uy * head - ux * head * .5}` : "";
       const radius = highlighted ? 4.6 : 3.3;
+      const sourceOutside = Math.abs(x0) > extent || Math.abs(y0) > extent;
+      const targetOutside = Math.abs(x1) > extent || Math.abs(y1) > extent;
+      if ((sourceOutside || targetOutside) && (!selected || highlighted)) outside = true;
       return `<g class="field-context-route" data-context-route="${pair.key}" style="--route-color:${pair.color};opacity:${opacity}">
-        <path d="M${start[0]} ${start[1]}L${center[0]} ${center[1]}L${end[0]} ${end[1]}${headPath}" style="stroke-width:${width}"/>
-        <circle class="field-context-source" cx="${sourceDot[0]}" cy="${sourceDot[1]}" r="${radius}"/><circle cx="${targetDot[0]}" cy="${targetDot[1]}" r="${radius}"/>
-        <circle class="field-context-source" cx="${start[0]}" cy="${start[1]}" r="${radius}"/><circle cx="${end[0]}" cy="${end[1]}" r="${radius}"/></g>`;
+        <g clip-path="url(#${clipId(150)})">
+          <path d="M${start[0]} ${start[1]}L${center[0]} ${center[1]}L${end[0]} ${end[1]}${headPath}" style="stroke-width:${width}"/>
+          ${sourceOutside ? "" : `<circle class="field-context-source" cx="${start[0]}" cy="${start[1]}" r="${radius}"/>`}
+          ${targetOutside ? "" : `<circle cx="${end[0]}" cy="${end[1]}" r="${radius}"/>`}
+        </g>
+        <g clip-path="url(#${clipId(0)})">${sourceOutside ? "" : `<circle class="field-context-source" cx="${sourceDot[0]}" cy="${sourceDot[1]}" r="${radius}"/>`}</g>
+        <g clip-path="url(#${clipId(300)})">${targetOutside ? "" : `<circle cx="${targetDot[0]}" cy="${targetDot[1]}" r="${radius}"/>`}</g>
+      </g>`;
     }).join("");
     // These chevrons indicate temporal stage order only. Every geometric path
     // is entirely inside the middle panel's one common spatial coordinate frame.
     const chevrons = '<path class="field-stage-chevron" d="m129 55 5 5-5 5"/><path class="field-stage-chevron" d="m279 55 5 5-5 5"/>';
-    node.querySelector(".field-context").innerHTML = `${backgrounds}${chevrons}<g data-endpoint="source">${componentShapes(setup.priors[prior], "S", extent, 0)}</g><g data-endpoint="target">${componentShapes(setup.target, "T", extent, 300)}</g>${routeLines}<circle class="field-context-current" cx="${center[0]}" cy="${center[1]}" r="4.4"/>`;
+    node.querySelector(".field-context").innerHTML = `${clips}${backgrounds}${chevrons}<g data-endpoint="source">${componentShapes(setup.priors[prior], "S", extent, 0)}</g><g data-endpoint="target">${componentShapes(setup.target, "T", extent, 300)}</g>${routeLines}<circle class="field-context-current" cx="${center[0]}" cy="${center[1]}" r="4.4"/>`;
     node.querySelector("[data-context-time]").textContent = `t = ${num(time, 2)}`;
-    node.querySelector("[data-context-range]").textContent = `상대 밀도 · 축 ±${extent}`;
+    node.querySelector("[data-context-range]").textContent = `축 ±${extent} 고정`;
+    node.querySelector("[data-context-range]").title = outside ? "범위 밖 조건부 평균 endpoint는 잘라 표시합니다." : "모든 분포는 동일한 고정 좌표 범위를 사용합니다.";
+    node.querySelector("[data-context-range]").setAttribute("aria-label", outside ? `축 ±${extent} 고정 · 범위 밖 endpoint 생략` : `축 ±${extent} 고정`);
+    node.querySelector("[data-context-range]").textContent += outside ? " · 범위 밖 점 생략" : "";
     for (const button of node.querySelectorAll("[data-route]")) {
       const pair = details.pairs.find(item => item.key === button.dataset.route);
       button.querySelector(".field-route-weight").textContent = posteriorText(pair.weight);
@@ -376,12 +390,9 @@ export function createFieldScene(host, controls) {
     ensureRoutes(ctx.setup, index);
     const pointIndex = point.iy * index.axis.length + point.ix;
     const details = Object.fromEntries(PRIORS.map(prior => [prior, valuesAt(frame, index, pointIndex, prior)]));
-    const xx = index.axis[point.ix], yy = index.axis[point.iy];
-    const endpointSize = Math.max(...PRIORS.flatMap(prior => details[prior].pairs.flatMap(pair => [
-      Math.abs(xx - ctx.time * pair.velocity[0]), Math.abs(yy - ctx.time * pair.velocity[1]),
-      Math.abs(xx + (1 - ctx.time) * pair.velocity[0]), Math.abs(yy + (1 - ctx.time) * pair.velocity[1]),
-    ])));
-    const contextExtent = Math.max(4, Math.ceil(endpointSize * 1.1));
+    // The marginal source/target shapes and coordinate scale must not move
+    // when the selected point changes. Clip out-of-domain paths instead.
+    const contextExtent = Math.max(Math.abs(index.axis[0]), Math.abs(index.axis.at(-1)));
     for (const button of host.querySelectorAll("[data-field-view]")) button.setAttribute("aria-pressed", String(button.dataset.fieldView === mode));
     find(".field-view-hint").hidden = mode === "flat";
     find(".field-body").dataset.view = mode;
