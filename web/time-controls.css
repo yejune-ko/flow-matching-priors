@@ -1,0 +1,80 @@
+/* A clear timeline, with presentation shortcuts separate from the slider. */
+.time-control {
+  display:grid;
+  grid-template-columns:46px auto 6.5ch minmax(90px,1fr) auto;
+  align-items:center;
+  gap:12px;
+  width:min(760px,100%);
+  min-width:0;
+}
+.time-control .play-button {
+  width:46px;
+  height:46px;
+  border-color:var(--ink);
+  background:var(--ink);
+  color:#fff;
+}
+.time-control .play-button:hover { background:#344451; }
+.time-control .play-button.playing { background:#fff; color:var(--ink); }
+.time-control .time-label { color:var(--muted); font-size:.9375rem; }
+.time-control output { min-width:0; font-size:1rem; font-weight:600; letter-spacing:0; }
+.time-control .range-wrap { min-width:0; gap:10px; }
+.time-control input[type="range"] { height:36px; min-width:35px; }
+.time-control input[type="range"]::-webkit-slider-thumb { width:18px; height:18px; margin-top:-7.5px; }
+.time-control input[type="range"]::-moz-range-thumb { width:12px; height:12px; }
+.time-shortcuts { display:flex; align-items:center; gap:10px; }
+.time-shortcuts .time-jumps { display:flex; gap:4px; }
+.time-shortcuts .time-jumps button {
+  min-width:40px;
+  min-height:44px;
+  padding:7px 10px;
+  border-color:var(--line);
+  border-radius:6px;
+  background:#fff;
+  color:var(--ink);
+  font-size:.9375rem;
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+}
+.time-shortcuts .time-jumps button:hover { border-color:#8995a1; }
+.time-shortcuts .time-jumps button[aria-pressed="true"] { background:#edf0f3; border-color:#87939f; }
+.time-recommendation {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  min-height:44px;
+  min-width:135px;
+  padding:8px 13px;
+  border:1px solid #b6a3d2;
+  border-radius:6px;
+  background:#f4f0fa;
+  color:#542c85;
+  white-space:nowrap;
+  font-size:.875rem;
+  font-weight:600;
+}
+.time-recommendation strong { font-size:1rem; font-weight:700; font-variant-numeric:tabular-nums; }
+.time-recommendation:hover:not(:disabled) { background:#ece4f6; border-color:#79569e; }
+.time-recommendation[aria-pressed="true"] { background:#593783; border-color:#593783; color:#fff; }
+.time-recommendation[aria-pressed="true"]:hover:not(:disabled) { background:#4c2d73; border-color:#4c2d73; }
+.time-control button:focus-visible { outline:3px solid #8b6cb1; outline-offset:3px; }
+.time-control button:disabled { opacity:.5; }
+#field .time-control { width:min(680px,55vw); }
+@media(max-width:1100px) and (min-width:821px) {
+  #field { grid-template-columns:minmax(0,1fr); gap:18px; }
+  #field .experiment-toolbar { justify-content:flex-start; }
+  #field .time-control { width:min(760px,100%); }
+}
+@media(max-width:820px) {
+  #field .time-control { width:100%; }
+}
+@media(max-width:620px) {
+  .time-control { grid-template-columns:44px auto 6.5ch minmax(0,1fr); gap:10px; }
+  .time-control .play-button { width:44px; height:44px; }
+  .time-control .time-label { font-size:.875rem; }
+  .time-control .range-wrap { gap:8px; }
+  .time-shortcuts { grid-column:1 / -1; justify-content:flex-end; gap:10px; }
+  .time-shortcuts .time-jumps button { min-width:44px; }
+  .time-recommendation { min-width:140px; }
+}

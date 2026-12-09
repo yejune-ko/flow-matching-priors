@@ -146,7 +146,7 @@
 .field-scale-fixed { white-space:normal; }
 .field-pin-controls { gap:12px; min-height:36px; }
 .field-pin-status { min-width:0; }
-.field-unpin { min-height:36px; padding:6px 10px; }
+.field-unpin { min-height:44px; padding:8px 13px; border-radius:6px; font-size:.9375rem; }
 .field-coords { min-width:0; font-size:.875rem; }
 .field-maps { grid-template-columns:minmax(0,1fr); align-items:start; gap:28px; }
 .field-map { max-width:960px; width:100%; margin-inline:auto; display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); grid-template-areas:"heading heading" "context variance" "routes routes"; column-gap:14px; row-gap:4px; align-items:start; }
@@ -172,9 +172,9 @@
 .field-point-value [data-variance] { font-size:1.05rem; margin-left:2px; min-width:4.5ch; }
 .field-variance-panel .field-surface.spatial-surface { aspect-ratio:1; }
 .field-main-route-key { min-height:17px; margin:0; font-size:.75rem; text-align:center; }
-.field-route-list { grid-template-columns:repeat(auto-fit,minmax(116px,1fr)); gap:2px 6px; min-height:0; margin:0; --route-row-size:28px; }
-.field-route { gap:4px; padding:2px 3px; font-size:.8125rem; width:100%; }
-.field-route-weight { font-size:.8125rem; margin-left:auto; min-width:4ch; }
+.field-route-list { grid-template-columns:repeat(var(--route-columns,2),minmax(0,1fr)); gap:3px 12px; min-height:0; margin:0; --route-row-size:34px; }
+.field-route { gap:5px; padding:5px 4px; font-size:.875rem; width:100%; }
+.field-route-weight { font-size:.875rem; margin-left:auto; min-width:4ch; }
 .field-legend { padding:12px 0 0; gap:8px 18px; border-top:1px solid var(--line); margin-top:14px; }
 .field-body > .field-context-caption { display:flex; flex-wrap:wrap; gap:5px 20px; margin-top:7px; }
 .field-context-caption .field-context-marker-row { gap:12px; }

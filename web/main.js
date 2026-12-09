@@ -1,8 +1,9 @@
 import { drawHero } from "./hero.js?v=compact-analysis-1";
 import { createPriorView } from "./prior-density.js?v=compact-analysis-1";
-import { createFieldScene } from "./field-scene.js?v=compact-analysis-1";
-import { createModelScene } from "./model-scene.js?v=compact-analysis-1";
+import { createFieldScene } from "./field-scene.js?v=presentation-1";
+import { createModelScene } from "./model-scene.js?v=presentation-1";
 import { createPlaybackData } from "./playback-data.js?v=compact-analysis-1";
+import { PRESENTATION_MOMENTS } from "./presentation-moments.js?v=presentation-1";
 
 const byId = id => document.getElementById(id);
 const state = {
@@ -15,6 +16,7 @@ const PLAYBACK_MS = 8000;
 let store, playing = false, paintId = 0, playbackId = 0, seekVersion = 0, playVersion = 0;
 let clockStart = 0, clockTime = 0, upgradePending = null, requestedIndex = null;
 let catalog, loadVersion = 0, pendingLoad = null;
+let currentModel = "cfm";
 const catalogURL = new URL("./data/targets/index.json?v=horizontal-modes-3", document.baseURI);
 const targetSelect = byId("target-select");
 const playbackAhead = () => store?.recommendedLookahead || 28;
@@ -48,18 +50,40 @@ const timeControls = [...document.querySelectorAll("[data-time-control]")];
 const sectionNames = { priors: "분포", field: "속도 분산", model: "학습 오차" };
 for (const host of timeControls) {
   const section = host.dataset.timeControl;
-  host.innerHTML = `<button class="play-button" type="button" aria-label="${sectionNames[section]} 시간 재생" disabled><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M5 3 12.5 8 5 13z" fill="currentColor"/><path class="pause-icon" d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2.5"/></svg></button>
+  host.innerHTML = `<button class="play-button" type="button" aria-label="${sectionNames[section]} 시간 재생" disabled><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path class="play-icon" d="M5 3 12.5 8 5 13z" fill="currentColor"/><path class="pause-icon" d="M5 3v10M11 3v10" stroke="currentColor" stroke-width="2.5"/></svg></button>
     <label class="time-label" for="time-${section}">시간</label>
     <output for="time-${section}">—</output>
     <div class="range-wrap"><span aria-hidden="true">0</span><input id="time-${section}" type="range" min="0" max="400" step="1" value="0" aria-label="${sectionNames[section]} 시간" disabled><span aria-hidden="true">1</span></div>
-    <div class="time-jumps" aria-label="시간 바로가기"><button type="button" data-time="0" aria-pressed="false" disabled>0</button><button type="button" data-time="0.5" aria-pressed="false" disabled>0.5</button><button type="button" data-time="1" aria-pressed="false" disabled>1</button></div>`;
+    <div class="time-shortcuts"><div class="time-jumps" role="group" aria-label="시간 바로가기"><button type="button" data-time="0" aria-pressed="false" disabled>0</button><button type="button" data-time="0.5" aria-pressed="false" disabled>0.5</button></div>
+    ${section !== "priors" ? '<button class="time-recommendation" type="button" data-recommended-time data-time="" aria-pressed="false" disabled><span>추천 시점</span><strong data-recommended-value>—</strong></button>' : ""}</div>`;
   host.querySelector("input").addEventListener("input", e => setTime(Number(e.target.value)));
   host.querySelector(".play-button").addEventListener("click", () => playing ? stop() : start());
   host.querySelectorAll("[data-time]").forEach(button => button.addEventListener("click", () => {
+    if (!state.localIndex) return;
     const target = Number(button.dataset.time);
     const i = state.localIndex.times.reduce((best, time, index, times) => Math.abs(time - target) < Math.abs(times[best] - target) ? index : best, 0);
     setTime(i);
   }));
+}
+
+function syncRecommendation(host) {
+  const button = host.querySelector("[data-recommended-time]");
+  if (!button) return;
+  const section = host.dataset.timeControl;
+  const target = state.targetId || catalog?.default || "bimodal";
+  const moments = PRESENTATION_MOMENTS[target];
+  const time = section === "field" ? moments.field : moments.model[currentModel];
+  const key = `${target}:${section}:${currentModel}`;
+  if (button.dataset.recommendationKey === key) return;
+  button.dataset.recommendationKey = key;
+  button.dataset.time = String(time);
+  button.querySelector("[data-recommended-value]").textContent = time.toFixed(2);
+  const name = section === "field" ? "속도 분산" : currentModel === "cfm" ? "CFM 겹침" : "Oracle 겹침";
+  const reason = section === "field"
+    ? "서로 다른 방향의 조건부 속도와 높은 분산을 함께 보기 좋은 시점"
+    : "두 prior의 분산·오차 겹침을 비교하기 좋은 시점";
+  button.title = reason;
+  button.setAttribute("aria-label", `${name} 추천 시점 ${time.toFixed(2)}로 이동`);
 }
 
 function draw() {
@@ -76,6 +100,7 @@ function redraw() {
 }
 function syncControls() {
   for (const host of timeControls) {
+    syncRecommendation(host);
     const input = host.querySelector("input"), button = host.querySelector(".play-button");
     host.querySelectorAll("input,button").forEach(el => { el.disabled = state.switching || !store || !state.localIndex; });
     const targetIndex = requestedIndex ?? state.timeIndex;
@@ -211,6 +236,7 @@ function openSection(section) {
 }
 const controls = {
   setTime, setPoint, isVisible, setSelection(i, p) { setPoint(p); setTime(i); },
+  modelChanged(model) { currentModel = model; syncControls(); },
   openModel() { panels.model.openSpatial(); openSection("model-spatial"); }, invalidate: redraw,
 };
 const panels = {

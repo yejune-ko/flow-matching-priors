@@ -257,7 +257,7 @@ function drawSelectedRoute(plane, point, pair, axis, time, markers = false) {
 function contextMarkup(prior, pairOrder) {
   return `<div class="field-context-stages">${CONTEXT_STAGES.map(stage => `<div class="field-context-stage" data-context-stage="${stage}"><div class="field-context-heading"><strong>${{ source: "출발", current: "현재 · 평균 경로", target: "도착" }[stage]}</strong><small ${stage === "current" ? 'data-context-time hidden' : ""}>${stage === "source" ? "t = 0" : stage === "target" ? "t = 1" : ""}</small></div><svg class="field-context" data-context-plot="${stage}" viewBox="0 0 ${CONTEXT.box} ${CONTEXT.box}" ${stage === "current" ? 'role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"' : 'role="img"'} aria-label="${NAME[prior]} ${{ source: "출발 분포와 출발 조건부 평균", current: "현재 분포와 조건부 평균 경로. 마우스로 위치 이동, 클릭으로 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 해제.", target: "도착 분포와 도착 조건부 평균" }[stage]}"></svg></div>`).join("")}</div>
         <div class="field-context-range"><span data-context-range></span><span data-context-outside>범위 밖 점 생략</span></div>
-        <div class="field-route-list" aria-label="성분쌍과 선택한 위치에서의 조건부 확률">${pairOrder.map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
+        <div class="field-route-list" style="--route-columns:${new Set(pairOrder.map(([, target]) => target)).size}" aria-label="성분쌍과 선택한 위치에서의 조건부 확률">${pairOrder.map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
 }
 
 export function createFieldScene(host, controls) {
@@ -268,11 +268,11 @@ export function createFieldScene(host, controls) {
     <div class="field-body" inert>
       <div class="field-toolbar">
         <div class="field-scale" aria-label="확률질량 95% 영역의 속도 분산, 모든 target과 prior 및 시간에 공통인 0부터 12까지의 선형 색상"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${scaleTicks(VARIANCE_LIMIT)}</div></div><span class="field-scale-fixed" title="격자 내 밀도 높은 위치부터 확률질량 95%를 포함">확률질량 95% · 공통 눈금</span></div>
-        <div class="field-pin-controls"><span class="field-coords" aria-live="off"></span><span class="field-pin-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span data-pin-status>클릭해 좌표 고정</span></span><button type="button" class="field-unpin" disabled>고정 해제</button></div>
+        <div class="field-pin-controls"><span class="field-coords" aria-live="off"></span><span class="field-pin-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span data-pin-status>클릭으로 고정</span></span><button type="button" class="field-unpin" disabled>고정 해제</button></div>
       </div>
       <div class="field-maps">${PRIORS.map(figureMarkup).join("")}</div>
       <div class="field-legend">
-        <span><i class="field-conditional-key" aria-hidden="true"></i>조건부 속도</span><span><i class="field-marginal-key" aria-hidden="true"></i>평균 속도</span><span title="선택한 위치에서 성분쌍의 조건부 확률 (posterior)">굵기·진하기: 확률</span><span class="field-continuation-key">겹화살촉: 범위 밖</span>
+        <span><i class="field-conditional-key" aria-hidden="true"></i>조건부 속도</span><span><i class="field-marginal-key" aria-hidden="true"></i>평균 속도</span><span title="선택한 위치에서 성분쌍의 조건부 확률 (posterior)">굵기·진하기: 확률</span><span class="field-continuation-key">이중 화살촉: 범위 밖</span>
         <span class="field-vector-scale"><i aria-hidden="true"></i>속도 1</span>
       </div>
       <div class="field-context-caption"><span class="field-context-marker-row"><b>조건부 평균</b><span><i class="field-marker-source" aria-hidden="true"></i>출발</span><span><i class="field-marker-target" aria-hidden="true"></i>도착</span></span><span class="field-context-marker-row"><span><i class="field-marker-current" aria-hidden="true"></i>현재 위치</span><span><i class="field-marker-component" aria-hidden="true"></i>성분 평균</span></span></div>
@@ -452,7 +452,7 @@ export function createFieldScene(host, controls) {
     cancelPendingPoint();
     pointPinned = pinned;
     host.dataset.pointPinned = String(pinned);
-    find("[data-pin-status]").textContent = pinned ? "좌표 고정" : "클릭해 좌표 고정";
+    find("[data-pin-status]").textContent = pinned ? "좌표 고정" : "클릭으로 고정";
     find(".field-unpin").disabled = !pinned;
     announceKeyboard = false;
     if (point) controls.setPoint(point);

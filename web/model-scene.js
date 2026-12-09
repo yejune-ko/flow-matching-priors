@@ -49,8 +49,8 @@ export function spatialOverlap(density, variance, errors, coverage = .95, topFra
   }
   const defined = highV.count > 0 && highE.count > 0;
   let note = "";
-  if (!highV.count) note = highV.constant ? "분산이 같아 겹침을 정의할 수 없음." : "분산 경계의 동률로 비교할 수 없음.";
-  else if (!highE.count) note = highE.constant ? "오차가 같아 겹침을 정의할 수 없음." : "오차 경계의 동률로 비교할 수 없음.";
+  if (!highV.count) note = highV.constant ? "분산이 일정해 비교할 수 없음." : "분산 경계의 동률로 비교할 수 없음.";
+  else if (!highE.count) note = highE.constant ? "오차가 일정해 비교할 수 없음." : "오차 경계의 동률로 비교할 수 없음.";
   return {
     support, highV: highV.mask, highE: highE.mask, categories, overlapCells,
     supportCount: domain.length, varianceCount: highV.count, errorCount: highE.count,
@@ -74,7 +74,7 @@ export function createModelScene(host, controls) {
         <div class="model-legend" aria-label="지도 범례">
           <span><i class="high-variance" aria-hidden="true"></i>분산 상위 20%</span><span><i class="high-error" aria-hidden="true"></i>오차 상위 20%</span><span><i class="overlap" aria-hidden="true"></i>겹침</span>
         </div>
-        <p class="model-support-note" title="각 prior에서 밀도가 높은 격자점부터 확률질량 95%를 포함한 뒤, 그 안의 위치를 같은 비중으로 비교">격자 내 확률질량 95% · 위치별 동일 비중</p>
+        <p class="model-support-note" title="각 prior의 격자에서 밀도가 높은 위치부터 확률질량 95%를 포함한 뒤, 그 안의 위치를 같은 비중으로 비교">확률질량 95% · 위치별 동일 비중</p>
       </div>
       <div class="model-overlap-pair" id="model-spatial" data-ui="spatial">
         ${Object.entries(PRIORS).map(([prior, label]) => `
@@ -85,7 +85,7 @@ export function createModelScene(host, controls) {
             <output class="model-point-reading" data-ui="${prior}-point" hidden></output>
           </figure>`).join("")}
       </div>
-      <div class="model-map-foot"><p>높은 분산 영역 중 오차도 큰 비율</p><output data-ui="coordinates" hidden></output></div>
+      <div class="model-map-foot"><p>겹침: 높은 분산 영역 중 오차도 큰 비율</p><output data-ui="coordinates" hidden></output></div>
     </div>`;
   const ui = Object.fromEntries([...host.querySelectorAll("[data-ui]")].map(element => [element.dataset.ui, element]));
   const modelButtons = [...host.querySelectorAll("[data-model]")];
@@ -108,7 +108,7 @@ export function createModelScene(host, controls) {
       onInvalidate() { layoutDirty = true; redraw(); },
     }),
   ]));
-  for (const button of modelButtons) button.addEventListener("click", () => { model = button.dataset.model; redraw(); });
+  for (const button of modelButtons) button.addEventListener("click", () => { model = button.dataset.model; controls.modelChanged?.(model); redraw(); });
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
   for (const prior of Object.keys(PRIORS)) {
     const view = views[prior], canvas = view.canvas;
@@ -221,7 +221,7 @@ export function createModelScene(host, controls) {
       const pointReadout = ui[`${prior}-point`]; if (pointReadout.hidden !== !inspectPoint) pointReadout.hidden = !inspectPoint;
       if (inspectPoint) {
         const i = state.point.iy * state.localIndex.axis.length + state.point.ix;
-        textIfChanged(pointReadout, !data ? "—" : !data.support[i] ? "선택한 점은 비교 영역 밖" :
+        textIfChanged(pointReadout, !data ? "—" : !data.support[i] ? "선택점은 비교 영역 밖" :
           `분산 ${number(state.fieldFrame[prior].variance[i])} · 오차 ${number(state.errorFrame.errors[prior][model][i])}`);
       }
     }

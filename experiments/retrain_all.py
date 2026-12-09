@@ -14,6 +14,7 @@ import statistics
 import subprocess
 import sys
 from pathlib import Path
+from html import escape
 from importlib import import_module
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,10 +42,72 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def render_results(rows):
+    """Keep average-level and spatial-overlap analyses in separate static tables."""
+    def fmt(value, digits, percent):
+        if value is None:
+            return "—"
+        return f"{100 * value:.{digits}f}%" if percent else f"{value:.{digits}f}"
+
+    mismatch = sum(row["variance"][1] < row["variance"][0] and
+                   row["cfm_error"][1] > row["cfm_error"][0] for row in rows)
+    if mismatch == len(rows):
+        average_takeaway = "세 Target 모두 GMM prior의 평균 분산은 더 낮고, CFM 오차는 더 컸다."
+    elif mismatch:
+        average_takeaway = f"{len(rows)}개 Target 중 {mismatch}개에서 GMM prior의 평균 분산은 더 낮고, CFM 오차는 더 컸다."
+    else:
+        average_takeaway = "같은 Target에서 두 prior의 평균 분산과 CFM 오차를 비교한다."
+    overlaps = [value for row in rows for metric in ("cfm_overlap", "oracle_overlap")
+                for value in row[metric] if value is not None]
+    overlap_takeaway = (f"CFM·Oracle의 시간 평균 겹침은 {100 * min(overlaps):.1f}–{100 * max(overlaps):.1f}%였다."
+                        if overlaps else "CFM과 Oracle에서 높은 분산과 큰 오차가 겹치는 비율을 비교한다.")
+    analyses = (
+        ("average", "평균 분산과 학습 오차", average_takeaway,
+         (("variance", "평균 분산", 3, False),
+          ("cfm_error", "CFM<span class=\"result-metric-unit\">제곱 오차</span>", 4, False))),
+        ("overlap", "분산과 오차의 공간 겹침", overlap_takeaway,
+         (("cfm_overlap", "CFM", 1, True),
+          ("oracle_overlap", "Oracle", 1, True))),
+    )
+    output = ['      <div class="result-analyses">']
+    for key, title, takeaway, metrics in analyses:
+        heading_id = f"result-analysis-{key}"
+        output += [
+            f'        <article class="result-analysis" aria-labelledby="{heading_id}">',
+            '          <div class="result-analysis-head">',
+            f'            <h3 id="{heading_id}">{escape(title)}</h3>',
+            f'            <p>{escape(takeaway)}</p>',
+            '          </div>',
+            f'          <table class="result-metrics" aria-label="{escape(title)}: Target별 prior 비교">',
+            '            <colgroup><col class="result-prior-col"><col><col></colgroup>',
+            '            <thead><tr><th scope="col">Prior</th>' + ''.join(
+                f'<th scope="col">{label}</th>' for _, label, _, _ in metrics) + '</tr></thead>',
+        ]
+        for row in rows:
+            output += [
+                '            <tbody>',
+                f'              <tr class="result-target"><th scope="rowgroup" colspan="3">{escape(row["label"])}</th></tr>',
+            ]
+            for prior_index, prior in enumerate(PRIORS):
+                name = "Gaussian" if prior == "gaussian" else "GMM"
+                values = ''.join(f'<td>{fmt(row[metric][prior_index], digits, percent)}</td>'
+                                 for metric, _, digits, percent in metrics)
+                output.append(f'              <tr class="result-prior-{prior}"><th scope="row">{name}</th>{values}</tr>')
+            output.append('            </tbody>')
+        output += ['          </table>', '        </article>']
+    output += [
+        '      </div>',
+        '      <div class="result-notes">',
+        '        <p>겹침: 분산 상위 20% 영역 중 오차 상위 20%와 겹치는 비율.</p>',
+        '        <p>분산·오차는 held-out 21시점, 겹침은 양 끝을 뺀 19시점 평균. 세 Target · 모델별 3 seeds. <a href="https://github.com/yejune-ko/flow-matching-priors#실험-설계" target="_blank" rel="noopener noreferrer">계산 기준</a></p>',
+        '      </div>',
+    ]
+    return "\n".join(output)
+
+
 def summarize():
     import hashlib
     import numpy as np
-    from html import escape
     catalog = {"format": 1, "default": IDS[0], "scales": {"density_max": 0.0}, "targets": []}
     rows = []
     hdr_max = 0.0
@@ -95,37 +158,14 @@ def summarize():
     (ROOT / "data/targets/index.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+"\n")
     (DATA / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2)+"\n")
 
-    def pair(values, digits, percent=False, delta=False):
-        a,b = values
-        def fmt(v):
-            if v is None: return "—"
-            return f"{100*v:.{digits}f}%" if percent else f"{v:.{digits}f}"
-        text = f'<span class="result-pair"><span>{fmt(a)}</span><span class="result-arrow" aria-hidden="true">→</span><strong>{fmt(b)}</strong></span>'
-        if delta and a and b is not None:
-            change = 100 * (b/a-1)
-            text += f'<small class="result-delta">{change:+.1f}%</small>'
-        return text
-    body = "\n".join(f'<tr><th scope="row">{r["label"]}</th><td>{pair(r["variance"],3,delta=True)}</td><td>{pair(r["cfm_error"],4,delta=True)}</td><td>{pair(r["cfm_overlap"],1,True)}</td><td>{pair(r["oracle_overlap"],1,True)}</td></tr>' for r in rows)
-    vdown = sum(r["variance"][1] < r["variance"][0] for r in rows)
-    eup = sum(r["cfm_error"][1] > r["cfm_error"][0] for r in rows)
-    mismatch = sum(r["variance"][1] < r["variance"][0] and r["cfm_error"][1] > r["cfm_error"][0] for r in rows)
-    values = [x for r in rows for x in r["cfm_overlap"] if x is not None]
-    oracle = [x for r in rows for x in r["oracle_overlap"] if x is not None]
-    title = "분산과 학습 오차는 같은 방향으로 움직이지 않을 수 있다." if mismatch else "두 prior의 평균 분산과 예측 오차 비교"
-    lead = f"세 target 중 {vdown}개에서 GMM prior의 평균 분산이 더 낮았고, {eup}개에서 CFM 오차가 더 컸다."
-    overlap = f"CFM의 시간 평균 겹침 비율은 여섯 조합에서 {100*min(values):.1f}~{100*max(values):.1f}%였다. 독립 기준은 약 20%다."
-    oracle_text = f"정확한 평균 속도를 정답으로 학습한 Oracle의 겹침은 {100*min(oracle):.1f}~{100*max(oracle):.1f}%였다. 분산과 오차의 관계는 학습 방식에 따라 함께 살펴봐야 한다."
-    html = (ROOT / "index.html").read_text()
-    def replace_between(source, start, end, value):
-        i = source.index(start)+len(start); j = source.index(end,i)
-        return source[:i]+value+source[j:]
-    html = replace_between(html, '<div class="result-lead"><strong>', '</strong><p>', escape(title))
-    html = replace_between(html, '</strong><p>', '</p></div>', escape(lead))
-    html = replace_between(html, '<tbody>', '</tbody>', "\n"+body+"\n")
-    html = replace_between(html, '<div class="result-insights">', '</div>\n      <p class="result-footnote">', f'\n<div><h3>분산과 오차의 겹침</h3><p>{escape(overlap)}</p></div><div><h3>Oracle 비교</h3><p>{escape(oracle_text)}</p></div>\n      ')
-    (ROOT / "index.html").write_text(html.replace("compact-analysis-1","horizontal-modes-3").replace("horizontal-retrained-2","horizontal-modes-3"))
-    main = ROOT / "web/main.js"
-    main.write_text(main.read_text().replace('index.json?v=compact-analysis-1','index.json?v=horizontal-modes-3').replace('index.json?v=horizontal-retrained-2','index.json?v=horizontal-modes-3'))
+    html_path = ROOT / "index.html"
+    html = html_path.read_text()
+    start_marker = "<!-- results:start -->"
+    end_marker = "<!-- results:end -->"
+    assert html.count(start_marker) == html.count(end_marker) == 1
+    before, content = html.split(start_marker, 1)
+    _, after = content.split(end_marker, 1)
+    html_path.write_text(before + start_marker + "\n" + render_results(rows) + "\n      " + end_marker + after)
     print(json.dumps(rows, ensure_ascii=False, indent=2))
 
 
