@@ -1,15 +1,9 @@
-import { COLORS } from "./theme.js?v=context-focus-2";
-import { createSpatialSurface } from "./spatial-surface.js?v=context-focus-2";
+import { OVERLAP_STYLE } from "./theme.js?v=graphic-polish-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=graphic-polish-1";
 
 const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
 const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
-const PALETTE = {
-  variance: COLORS.highVariance ?? "#6d28d9",
-  error: COLORS.highError ?? "#d97706",
-  overlap: COLORS.overlap ?? "#18232d",
-  support: COLORS.support ?? "#e8ebf0",
-  paper: COLORS.paper,
-};
+const PALETTE = OVERLAP_STYLE;
 const INITIAL_CAMERA = Object.freeze({ az: -.72, el: .7 });
 
 function number(value, decimals = 3) {
@@ -72,24 +66,23 @@ export function createModelScene(host, controls) {
           <div class="model-chooser"><span>모델</span><div class="model-choice" role="group" aria-label="비교할 학습 모델">
             <button type="button" data-model="cfm" aria-pressed="true">CFM</button><button type="button" data-model="oracle" aria-pressed="false">Oracle</button>
           </div></div>
-          <div class="model-choice" role="group" aria-label="겹침 지도 보기">
+          <div class="model-chooser"><span>보기</span><div class="model-choice" role="group" aria-label="겹침 지도 보기">
             <button type="button" data-model-view="flat" aria-pressed="true">평면</button><button type="button" data-model-view="surface" aria-pressed="false">입체</button>
-          </div>
+          </div></div>
         </div>
-        <div class="model-legend" aria-label="지도 범례">
-          <span><i class="high-variance"></i>분산 상위 20%</span><span><i class="high-error"></i>오차 상위 20%</span><span><i class="overlap"></i>겹침</span>
-        </div>
+        <div class="model-surface-tools" data-ui="surface-tools" hidden><span>높이: 속도 분산</span><button type="button" data-ui="reset-camera">시점 초기화</button></div>
       </div>
       <div class="model-view-notes">
+        <div class="model-legend" aria-label="지도 범례">
+          <span><i class="high-variance" aria-hidden="true"></i>분산 상위 20%</span><span><i class="high-error" aria-hidden="true"></i>오차 상위 20%</span><span><i class="overlap" aria-hidden="true"></i>겹침</span>
+        </div>
         <p class="model-support-note" title="각 prior에서 밀도가 높은 격자점부터 확률질량 95%를 포함한 뒤, 그 안의 위치를 같은 비중으로 비교">격자 내 확률질량 95% · 위치별 동일 비중</p>
-        <div class="model-surface-tools" data-ui="surface-tools" hidden><span>높이: 속도 분산</span><button type="button" data-ui="reset-camera">시점 초기화</button></div>
       </div>
       <div class="model-overlap-pair" id="model-spatial" data-ui="spatial">
         ${Object.entries(PRIORS).map(([prior, label]) => `
-          <figure class="model-overlap-panel">
-            <figcaption><h3>${label}</h3></figcaption>
+          <figure class="model-overlap-panel" data-model-prior="${prior}">
+            <figcaption><h3>${label}</h3><div class="model-overlap-reading"><span>겹침</span><output data-ui="${prior}-overlap">—</output></div></figcaption>
             <div class="model-map-stage" data-ui="${prior}-surface"></div>
-            <div class="model-overlap-reading"><span>겹침</span><output data-ui="${prior}-overlap">—</output></div>
             <p class="model-map-note" data-ui="${prior}-note" role="status" hidden></p>
             <output class="model-point-reading" data-ui="${prior}-point" hidden></output>
           </figure>`).join("")}
@@ -97,8 +90,13 @@ export function createModelScene(host, controls) {
       <div class="model-map-foot"><p>높은 분산 영역 중 오차도 큰 비율</p><output data-ui="coordinates" hidden></output></div>
     </div>`;
   const ui = Object.fromEntries([...host.querySelectorAll("[data-ui]")].map(element => [element.dataset.ui, element]));
-  host.style.setProperty("--model-variance", PALETTE.variance); host.style.setProperty("--model-error", PALETTE.error);
-  host.style.setProperty("--model-overlap", PALETTE.overlap); host.style.setProperty("--model-support", PALETTE.support);
+  for (const name of ["variance", "error", "overlap", "support"]) {
+    host.style.setProperty(`--model-${name}`, PALETTE[name]);
+    host.style.setProperty(`--model-${name}-outline`, PALETTE[`${name}Outline`]);
+  }
+  host.style.setProperty("--model-hatch", `color-mix(in srgb, ${PALETTE.hatch} ${100 * PALETTE.hatchOpacity}%, transparent)`);
+  host.style.setProperty("--model-hatch-spacing", `${PALETTE.hatchSpacing}px`);
+  host.style.setProperty("--model-hatch-width", `${PALETTE.hatchWidth}px`);
   let state, model = "cfm", viewMode = "flat", camera = { ...INITIAL_CAMERA }, inspectPoint = false, layoutDirty = true;
   let lastField, lastError, lastModel, lastPointKey, lastErrorMessage, lastTimeIndex;
   let analyses = { gaussian: null, gmm: null };
@@ -209,7 +207,7 @@ export function createModelScene(host, controls) {
       if (inspectPoint) {
         const i = state.point.iy * state.localIndex.axis.length + state.point.ix;
         pointReadout.textContent = !data ? "—" : !data.support[i] ? "선택한 점은 비교 영역 밖" :
-          `선택한 점 · 분산 ${number(state.fieldFrame[prior].variance[i])} · 오차 ${number(state.errorFrame.errors[prior][model][i])}`;
+          `분산 ${number(state.fieldFrame[prior].variance[i])} · 오차 ${number(state.errorFrame.errors[prior][model][i])}`;
       }
     }
     ui["surface-tools"].hidden = viewMode !== "surface" || Object.values(views).every(view => view.mode !== "surface");

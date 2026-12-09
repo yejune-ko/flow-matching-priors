@@ -1,5 +1,6 @@
-import { COLORS, FONT_FAMILY } from "./theme.js?v=context-focus-2";
-import { createCanvasSurface } from "./canvas-surface.js?v=context-focus-2";
+import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=graphic-polish-1";
+import { createCanvasSurface } from "./canvas-surface.js?v=graphic-polish-1";
+import { makeVarianceTexture } from "./variance-texture.js?v=graphic-polish-1";
 
 const preparedFields = new WeakMap();
 const DEFAULT_CAMERA = { az: -.72, el: .7 };
@@ -25,13 +26,31 @@ function sampleWithGradient(values, n, u, v) {
     gradient: Math.hypot((b - a) * (1 - fy) + (d - c) * fy, (c - a) * (1 - fx) + (d - b) * fx) * (n - 1) };
 }
 
+function mixColor(color, ink, amount) {
+  for (let k = 0; k < 3; k++) color[k] += (ink[k] - color[k]) * amount;
+}
+function contourCoverage(sample, threshold, pixels, width = 1) {
+  if (sample.gradient < 1e-12 || !Number.isFinite(threshold)) return 0;
+  const distance = Math.abs(sample.value - threshold) * pixels / sample.gradient;
+  return 1 - smooth(width / 2 - .5, width / 2 + .5, distance);
+}
+
 function makeTexture(spec) {
+  if (spec.kind === "variance") return makeVarianceTexture(spec, sampleWithGradient);
   const size = 640, n = spec.axis.length;
   const texture = document.createElement("canvas"); texture.width = texture.height = size;
   const ctx = texture.getContext("2d"), pixels = ctx.createImageData(size, size);
   const white = rgb(COLORS.paper), end = rgb(spec.color || "#626d7c");
-  const support = rgb(COLORS.support), highV = rgb(COLORS.highVariance), highE = rgb(COLORS.highError), overlap = rgb(COLORS.overlap);
+  const support = rgb(OVERLAP_STYLE.support), highV = rgb(OVERLAP_STYLE.variance), highE = rgb(OVERLAP_STYLE.error), overlap = rgb(OVERLAP_STYLE.overlap);
+  const supportInk = rgb(OVERLAP_STYLE.supportOutline), varianceInk = rgb(OVERLAP_STYLE.varianceOutline), errorInk = rgb(OVERLAP_STYLE.errorOutline), overlapInk = rgb(OVERLAP_STYLE.overlapOutline), hatchInk = rgb(OVERLAP_STYLE.hatch);
   const analysis = spec.analysis, isOverlap = spec.kind === "overlap";
+  const paintSize = Math.max(1, Math.round(spec.paintSize || size));
+  const hatch = new Float32Array(isOverlap ? size * 2 : 0);
+  if (isOverlap) for (let i = 0; i < hatch.length; i++) {
+    const phase = i * paintSize / size / Math.SQRT2;
+    const distance = Math.abs(phase - Math.round(phase / OVERLAP_STYLE.hatchSpacing) * OVERLAP_STYLE.hatchSpacing);
+    hatch[i] = 1 - smooth(OVERLAP_STYLE.hatchWidth / 2 - .5, OVERLAP_STYLE.hatchWidth / 2 + .5, distance);
+  }
   const stops = spec.kind === "variance" && spec.colorStops?.length >= 2
     ? spec.colorStops.map(([position, color]) => [position, rgb(color)]) : null;
   const contourColor = stops ? stops.at(-1)[1] : end;
@@ -41,13 +60,23 @@ function makeTexture(spec) {
     let color, alpha = 1;
     if (isOverlap) {
       const den = sampleWithGradient(spec.density, n, u, v), err = sampleWithGradient(spec.errors, n, u, v);
-      const de = Math.max(1e-12, den.gradient * .65 / size), ve = Math.max(1e-10, value.gradient * .65 / size), ee = Math.max(1e-12, err.gradient * .65 / size);
+      // Distances use the same bilinear fields and thresholds as the fill.
+      // Screen-sized antialiasing changes only the displayed boundary.
+      const de = Math.max(1e-12, den.gradient * .55 / paintSize), ve = Math.max(1e-10, value.gradient * .55 / paintSize), ee = Math.max(1e-12, err.gradient * .55 / paintSize);
       alpha = smooth(analysis.densityCutoff - de, analysis.densityCutoff + de, den.value);
       const av = analysis.varianceCount ? smooth(analysis.varianceThreshold - ve, analysis.varianceThreshold + ve, value.value) : 0;
       const ae = analysis.errorCount ? smooth(analysis.errorThreshold - ee, analysis.errorThreshold + ee, err.value) : 0;
       color = support.map((c, k) => (1 - av) * (1 - ae) * c + av * (1 - ae) * highV[k] + (1 - av) * ae * highE[k] + av * ae * overlap[k]);
-      // A subtle texture also distinguishes overlap without relying on hue.
-      if ((col + row) % 10 < 1.3) color = color.map(c => c + (255 - c) * .46 * av * ae);
+      const both = av * ae;
+      mixColor(color, hatchInk, hatch[col + row] * OVERLAP_STYLE.hatchOpacity * both);
+      const varianceEdge = analysis.varianceCount ? contourCoverage(value, analysis.varianceThreshold, paintSize, 1.1) : 0;
+      const errorEdge = analysis.errorCount ? contourCoverage(err, analysis.errorThreshold, paintSize, 1.1) : 0;
+      mixColor(color, varianceInk, varianceEdge * (1 - both));
+      mixColor(color, errorInk, errorEdge * (1 - both));
+      // Keep even very small intersections dark; neither a pale contour nor
+      // a hatch line should erase an original overlap island.
+      mixColor(color, overlapInk, Math.max(varianceEdge * ae, errorEdge * av) * Math.min(1, both * 2));
+      mixColor(color, supportInk, contourCoverage(den, analysis.densityCutoff, paintSize, 1) * (1 - both));
     } else {
       const t = clamp(value.value / spec.limit);
       if (stops) {
@@ -67,6 +96,14 @@ function makeTexture(spec) {
   }
   ctx.putImageData(pixels, 0, 0);
   return texture;
+}
+
+function makeFootprint(texture) {
+  const canvas = document.createElement("canvas"); canvas.width = texture.width; canvas.height = texture.height;
+  const ctx = canvas.getContext("2d"); ctx.drawImage(texture, 0, 0);
+  ctx.globalCompositeOperation = "source-in"; ctx.fillStyle = "#e2e7ec";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
 function makeMesh(spec) {
@@ -95,8 +132,15 @@ function prepare(spec) {
   let styles = preparedFields.get(key);
   if (!styles) { styles = new Map(); preparedFields.set(key, styles); }
   const palette = spec.kind === "variance" && spec.colorStops ? spec.colorStops.map(stop => stop.join(":")).join(",") : "";
-  const style = [spec.kind, spec.limit, spec.color, palette].join("/");
-  if (!styles.has(style)) styles.set(style, { texture: makeTexture(spec), mesh: null });
+  // Quantize only the stroke display size, not the data or the color scale.
+  // Limit retained sizes so repeatedly resizing a page cannot grow the cache.
+  const paintSize = Math.max(8, Math.round((spec.paintSize || 640) / 8) * 8);
+  const style = [spec.kind, spec.limit, spec.color, palette, paintSize].join("/");
+  if (!styles.has(style)) {
+    const texture = makeTexture({ ...spec, paintSize });
+    if (styles.size >= 3) styles.delete(styles.keys().next().value);
+    styles.set(style, { texture, mesh: null, footprint: spec.kind === "overlap" ? makeFootprint(texture) : null });
+  }
   const data = styles.get(style);
   if (spec.mode === "surface" && !data.mesh) data.mesh = makeMesh(spec);
   return data;
@@ -180,23 +224,56 @@ function createGL(canvas) {
 function stroke(ctx, a, b, color, width = 1) {
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
 }
-function floorLayer(ctx, frame) {
+function flatMapGuides(ctx, frame) {
+  const { project: P, lo, hi, left, top, side } = frame;
+  ctx.save(); ctx.fillStyle = "#fbfcfd"; ctx.fillRect(left, top, side, side);
+  for (let k = 1; k < 4; k++) {
+    const q = lo + (hi - lo) * k / 4, color = k === 2 ? "#dce2e8" : "#edf0f3";
+    stroke(ctx, P(q, lo), P(q, hi), color, k === 2 ? .9 : .7);
+    stroke(ctx, P(lo, q), P(hi, q), color, k === 2 ? .9 : .7);
+  }
+  ctx.restore();
+}
+function mapFloorLayer(ctx, frame, footprint = null) {
   const { project: P, lo, hi } = frame;
   const corners = [[lo, lo], [hi, lo], [hi, hi], [lo, hi]].map(([x, y]) => P(x, y, 0));
-  ctx.beginPath(); corners.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
-  ctx.fillStyle = "#f3f5f8"; ctx.fill(); ctx.strokeStyle = "#d2d8e0"; ctx.lineWidth = 1; ctx.stroke();
-  for (let i = 1; i < 8; i++) {
-    const q = lo + (hi - lo) * i / 8;
-    stroke(ctx, P(q, lo, 0), P(q, hi, 0), i === 4 ? "#c6cfd9" : "#e0e5eb", .75);
-    stroke(ctx, P(lo, q, 0), P(hi, q, 0), i === 4 ? "#c6cfd9" : "#e0e5eb", .75);
+  ctx.save(); ctx.beginPath(); corners.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
+  ctx.fillStyle = "#fbfcfd"; ctx.fill(); ctx.strokeStyle = "#d8dfe6"; ctx.lineWidth = .8; ctx.stroke();
+  // The footprint is only the same support alpha projected onto z=0.
+  // It adds a coordinate reference, without extruding or enlarging the region.
+  const origin = P(lo, hi, 0), across = P(hi, hi, 0), down = P(lo, lo, 0);
+  if (footprint) {
+    ctx.save();
+    ctx.transform(across.x - origin.x, across.y - origin.y, down.x - origin.x, down.y - origin.y, origin.x, origin.y);
+    ctx.drawImage(footprint, 0, 0, 1, 1); ctx.restore();
   }
+  for (let k = 1; k < 4; k++) {
+    const q = lo + (hi - lo) * k / 4, color = k === 2 ? "#d3dbe3" : "#e5eaf0";
+    stroke(ctx, P(q, lo, 0), P(q, hi, 0), color, k === 2 ? .9 : .65);
+    stroke(ctx, P(lo, q, 0), P(hi, q, 0), color, k === 2 ? .9 : .65);
+  }
+  ctx.restore();
 }
-function axes(ctx, frame, limit) {
+function varianceMapGuides(ctx, frame) {
+  const { project: P, lo, hi } = frame;
+  ctx.save();
+  for (let k = 1; k < 4; k++) {
+    const q = lo + (hi - lo) * k / 4;
+    const color = k === 2 ? "rgba(27, 70, 53, .18)" : "rgba(255, 255, 255, .45)";
+    stroke(ctx, P(q, lo), P(q, hi), color, k === 2 ? .8 : .6);
+    stroke(ctx, P(lo, q), P(hi, q), color, k === 2 ? .8 : .6);
+  }
+  ctx.restore();
+}
+function axes(ctx, frame, limit, regionMap = false) {
   const { project: P, lo, hi, mode, left, right, top, bottom } = frame;
   ctx.font = `500 14px ${FONT_FAMILY}`; ctx.fillStyle = COLORS.muted; ctx.textBaseline = "middle";
   const text = (s, p, dx = 0, dy = 0, align = "center") => { ctx.textAlign = align; ctx.fillText(s, p.x + dx, p.y + dy); };
   if (mode === "flat") {
-    ctx.strokeStyle = COLORS.line; ctx.lineWidth = 1; ctx.strokeRect(left, top, right - left, bottom - top);
+    ctx.strokeStyle = COLORS.line; ctx.lineWidth = 1;
+    if (regionMap) {
+      ctx.beginPath(); ctx.moveTo(left, top); ctx.lineTo(left, bottom); ctx.lineTo(right, bottom); ctx.stroke();
+    } else ctx.strokeRect(left, top, right - left, bottom - top);
     for (let k = 0; k <= 4; k++) {
       const q = lo + (hi - lo) * k / 4;
       text(String(q), P(q, lo), 0, 16); text(String(q), P(lo, q), -8, 0, "right");
@@ -278,23 +355,25 @@ export function createSpatialSurface(host, options = {}) {
       ctx.fillText(spec.loadingText || "불러오는 중…", width / 2, height / 2);
       lastData = null; pickVertices = null; return frame;
     }
-    const data = prepare({ ...spec, mode });
+    const data = prepare({ ...spec, mode, paintSize: frame.side });
     const key = [width, height, dpr, mode, spec.camera.az, spec.camera.el].join("/");
     if (data !== lastData || key !== lastBaseKey || mode !== lastMode) {
       bg.clearRect(0, 0, width, height);
       if (mode === "surface") {
-        floorLayer(bg, frame);
+        mapFloorLayer(bg, frame, data.footprint);
         if (gl) gl.draw(data, projection.matrix); else software.draw(data, frame);
       }
       else {
-        bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side);
+        if (spec.kind === "overlap") flatMapGuides(bg, frame);
+        else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
         bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = "high";
         bg.drawImage(data.texture, frame.left, frame.top, frame.side, frame.side);
+        if (spec.kind === "variance") varianceMapGuides(bg, frame);
       }
       pickVertices = null;
       lastData = data; lastBaseKey = key; lastMode = mode;
     }
-    axes(ctx, frame, spec.limit); cursor(ctx, frame, spec);
+    axes(ctx, frame, spec.limit, true); cursor(ctx, frame, spec);
     return frame;
   }
   function hitPoint(event) {

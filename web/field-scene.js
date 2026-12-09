@@ -1,5 +1,5 @@
-import { createSpatialSurface } from "./spatial-surface.js?v=context-focus-2";
-import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=context-focus-2";
+import { createSpatialSurface } from "./spatial-surface.js?v=graphic-polish-1";
+import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=graphic-polish-1";
 
 const PRIORS = ["gaussian", "gmm"];
 const NAME = { gaussian: "Gaussian", gmm: "GMM" };
@@ -17,8 +17,9 @@ const num = (value, digits = 3) => (Math.abs(value) < .5 * 10 ** -digits ? 0 : v
 
 function figureMarkup(prior) {
   return `<figure class="field-map" data-map="${prior}">
-    <figcaption><strong><i class="field-dot ${prior}" aria-hidden="true"></i>${NAME[prior]}</strong><span class="field-point-value">분산 <span data-variance>—</span></span></figcaption>
+    <figcaption><strong><i class="field-dot ${prior}" aria-hidden="true"></i>${NAME[prior]}</strong></figcaption>
     <div class="field-components" aria-label="${NAME[prior]} source와 target 성분 연결"></div>
+    <div class="field-variance-heading"><strong>속도 분산</strong><span class="field-point-value" title="선택한 위치의 조건부 속도 분산">선택점 <output data-variance aria-live="off">—</output></span></div>
     <div class="field-main-route-key">점선: 출발–도착 경로 · 굵은 화살표: 속도</div>
     <div class="field-surface"></div>
   </figure>`;
@@ -249,7 +250,7 @@ export function createFieldScene(host, controls) {
     <div class="field-body" hidden>
       <div class="field-maps">${PRIORS.map(figureMarkup).join("")}</div>
       <div class="field-footer">
-        <div class="field-scale" aria-label="분산 색상 범위 0부터 12, 두 prior와 모든 시간에 공통"><span>분산</span><span>0</span><i aria-hidden="true"></i><span>${VARIANCE_LIMIT}</span><span class="field-scale-fixed">고정 범위</span></div>
+        <div class="field-scale" aria-label="분산 색상 범위 0부터 12, 두 prior와 모든 시간에 공통"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${[0, 3, 6, 9, VARIANCE_LIMIT].map(value => `<span style="left:${100 * value / VARIANCE_LIMIT}%">${value}</span>`).join("")}</div></div><span class="field-scale-fixed">고정 범위</span></div>
         <span class="field-coords" aria-live="off"></span>
       </div>
       <div class="field-legend">

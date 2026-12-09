@@ -6,10 +6,19 @@ export const COLORS = Object.freeze({
 
 export const FONT_FAMILY = '"Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 
+// Categorical map styling is independent of the continuous variance scale.
+export const OVERLAP_STYLE = Object.freeze({
+  variance: "#c8b9db", varianceOutline: "#765c92",
+  error: "#e7c996", errorOutline: "#9d743b",
+  overlap: "#34434f", overlapOutline: "#273641",
+  support: "#f0f2f4", supportOutline: "#aeb7c1",
+  hatch: "#f5f6f8", hatchOpacity: .34, hatchSpacing: 8, hatchWidth: .8,
+});
+
 // Shared by the variance texture and its legend; positions are fractions of
 // the fixed 0–12 scale, never normalized to the current frame's maximum.
 export const VARIANCE_COLOR_STOPS = Object.freeze([
-  [0, "#fffdf7"], [.2, "#fff4d0"], [.33, "#f5b026"],
-  [.45, "#d35b05"], [.75, "#8c2b05"], [1, "#471306"],
+  [0, "#f8fcfa"], [.17, "#edf7f1"], [.28, "#b7dec9"],
+  [.4, "#54ac89"], [.55, "#1c7556"], [.75, "#134b3b"], [1, "#0b2c25"],
 ].map(stop => Object.freeze(stop)));
 export const VARIANCE_GRADIENT = `linear-gradient(90deg, ${VARIANCE_COLOR_STOPS.map(([position, color]) => `${color} ${position * 100}%`).join(", ")})`;

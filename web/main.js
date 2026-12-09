@@ -1,7 +1,7 @@
-import { drawHero } from "./hero.js?v=context-focus-2";
-import { createPriorView } from "./prior-density.js?v=context-focus-2";
-import { createFieldScene } from "./field-scene.js?v=context-focus-2";
-import { createModelScene } from "./model-scene.js?v=context-focus-2";
+import { drawHero } from "./hero.js?v=graphic-polish-1";
+import { createPriorView } from "./prior-density.js?v=graphic-polish-1";
+import { createFieldScene } from "./field-scene.js?v=graphic-polish-1";
+import { createModelScene } from "./model-scene.js?v=graphic-polish-1";
 
 const byId = id => document.getElementById(id);
 const state = {

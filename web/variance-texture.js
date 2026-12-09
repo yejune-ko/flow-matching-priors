@@ -1,0 +1,44 @@
+const clamp = value => Math.max(0, Math.min(1, value));
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const smooth = (a, b, value) => {
+  const t = clamp((value - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+// Continuous color and isolines describe the original variance field. Neither
+// the color scale nor the contour levels depend on the current frame's range.
+export function makeVarianceTexture(spec, sample) {
+  const size = 768, n = spec.axis.length;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d"), image = context.createImageData(size, size);
+  const paintSize = Math.max(1, Math.round(spec.paintSize || 640));
+  const stops = (spec.colorStops?.length >= 2 ? spec.colorStops : [[0, "#ffffff"], [1, spec.color || "#626d7c"]])
+    .map(([position, color]) => [position, rgb(color)]);
+  const minimum = Math.min(...spec.values), maximum = Math.max(...spec.values);
+  // A constant field has no isolines. In particular, V=2 at t=1 must remain
+  // a uniform plane rather than being painted as one large contour.
+  const levels = [2, 4, 6, 8, 10].filter(level => minimum < level && level < maximum);
+  const darkInk = rgb("#28634e"), lightInk = rgb("#d8ede2");
+  for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
+    const value = sample(spec.values, n, (col + .5) / size, 1 - (row + .5) / size);
+    const t = clamp(value.value / spec.limit);
+    let segment = 0;
+    while (segment < stops.length - 2 && t > stops[segment + 1][0]) segment++;
+    const [a, low] = stops[segment], [b, high] = stops[segment + 1];
+    const fraction = clamp((t - a) / (b - a));
+    const color = low.map((channel, k) => channel + (high[k] - channel) * fraction);
+    if (value.gradient > 1e-10) for (const level of levels) {
+      const distance = Math.abs(value.value - level) * paintSize / value.gradient;
+      const coverage = 1 - smooth(.05, .95, distance);
+      if (!coverage) continue;
+      const ink = level >= 6 ? lightInk : darkInk;
+      const opacity = coverage * (level >= 6 ? .55 : .42);
+      for (let k = 0; k < 3; k++) color[k] += (ink[k] - color[k]) * opacity;
+    }
+    const offset = (row * size + col) * 4;
+    image.data[offset] = color[0]; image.data[offset + 1] = color[1]; image.data[offset + 2] = color[2]; image.data[offset + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
+}

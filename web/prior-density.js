@@ -1,5 +1,5 @@
-import { COLORS, FONT_FAMILY } from "./theme.js?v=context-focus-2";
-import { scatter } from "./plots.js?v=context-focus-2";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=graphic-polish-1";
+import { scatter } from "./plots.js?v=graphic-polish-1";
 
 // Independent Gaussian mixture interpolation on the experiment grid.
 const contourCache = new WeakMap();
