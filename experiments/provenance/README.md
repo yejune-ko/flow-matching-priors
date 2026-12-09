@@ -1,7 +1,11 @@
-# Numerical exporter provenance
+# Legacy numerical exporter provenance
 
-`04_export_playback_98cfe361f8c2.py` is the exact source used for the numerical exports of
-`asymmetric3` and `asymmetric4`. Its original location was
+`04_export_playback_98cfe361f8c2.py` is the exact source used for the **previous**
+numerical exports in `data/targets/asymmetric3` and `data/targets/asymmetric4`.
+These datasets use the prior design before the horizontal-prior retraining.
+This archive is not the producer of the active `data/retrained/` datasets.
+Their own bootstrap provenance records their generator and input hashes.
+The archived source's original location was
 `experiments/04_export_playback.py`. This archive preserves that source for audit;
 use the current supported exporter for normal regeneration.
 

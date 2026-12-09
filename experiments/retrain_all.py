@@ -19,7 +19,7 @@ from importlib import import_module
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data/retrained"
 IDS = ("bimodal", "asymmetric3", "asymmetric4")
-LABELS = ("GMM-2", "GMM-3", "GMM-4")
+LABELS = ("2-mode GMM", "3-mode GMM", "4-mode GMM")
 PRIORS = ("gaussian", "gmm")
 setup = import_module("experiments.01_compare_priors")
 
@@ -123,9 +123,9 @@ def summarize():
     html = replace_between(html, '</strong><p>', '</p></div>', escape(lead))
     html = replace_between(html, '<tbody>', '</tbody>', "\n"+body+"\n")
     html = replace_between(html, '<div class="result-insights">', '</div>\n      <p class="result-footnote">', f'\n<div><h3>분산과 오차의 겹침</h3><p>{escape(overlap)}</p></div><div><h3>Oracle 비교</h3><p>{escape(oracle_text)}</p></div>\n      ')
-    (ROOT / "index.html").write_text(html.replace("compact-analysis-1","horizontal-retrained-2"))
+    (ROOT / "index.html").write_text(html.replace("compact-analysis-1","horizontal-modes-3").replace("horizontal-retrained-2","horizontal-modes-3"))
     main = ROOT / "web/main.js"
-    main.write_text(main.read_text().replace('index.json?v=compact-analysis-1','index.json?v=horizontal-retrained-2'))
+    main.write_text(main.read_text().replace('index.json?v=compact-analysis-1','index.json?v=horizontal-modes-3').replace('index.json?v=horizontal-retrained-2','index.json?v=horizontal-modes-3'))
     print(json.dumps(rows, ensure_ascii=False, indent=2))
 
 

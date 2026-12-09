@@ -15,7 +15,7 @@ const PLAYBACK_MS = 8000;
 let store, playing = false, paintId = 0, playbackId = 0, seekVersion = 0, playVersion = 0;
 let clockStart = 0, clockTime = 0, upgradePending = null, requestedIndex = null;
 let catalog, loadVersion = 0, pendingLoad = null;
-const catalogURL = new URL("./data/targets/index.json?v=horizontal-retrained-2", document.baseURI);
+const catalogURL = new URL("./data/targets/index.json?v=horizontal-modes-3", document.baseURI);
 const targetSelect = byId("target-select");
 const playbackAhead = () => store?.recommendedLookahead || 28;
 

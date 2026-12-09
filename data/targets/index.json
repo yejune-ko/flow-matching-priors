@@ -8,7 +8,7 @@
   "targets": [
     {
       "id": "bimodal",
-      "label": "GMM-2",
+      "label": "2-mode GMM",
       "components": 2,
       "setup": "../retrained/bimodal/prior_comparison/setup.json",
       "playback": "../retrained/bimodal/playback/index.transport.json",
@@ -20,7 +20,7 @@
     },
     {
       "id": "asymmetric3",
-      "label": "GMM-3",
+      "label": "3-mode GMM",
       "components": 3,
       "setup": "../retrained/asymmetric3/prior_comparison/setup.json",
       "playback": "../retrained/asymmetric3/playback/index.transport.json",
@@ -32,7 +32,7 @@
     },
     {
       "id": "asymmetric4",
-      "label": "GMM-4",
+      "label": "4-mode GMM",
       "components": 4,
       "setup": "../retrained/asymmetric4/prior_comparison/setup.json",
       "playback": "../retrained/asymmetric4/playback/index.transport.json",

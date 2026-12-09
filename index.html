@@ -6,20 +6,20 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="Gaussian과 GMM prior에 따른 분포 변화, 국소 속도 분산, 학습 오차를 비교하는 Flow Matching 실험.">
   <title>Prior / Flow — Flow Matching의 prior 비교</title>
-  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=horizontal-retrained-2">
-  <link rel="stylesheet" href="./web/style.css?v=horizontal-retrained-2">
-  <link rel="stylesheet" href="./web/field-scene.css?v=horizontal-retrained-2">
-  <link rel="stylesheet" href="./web/model-scene.css?v=horizontal-retrained-2">
-  <link rel="stylesheet" href="./web/prior-density.css?v=horizontal-retrained-2">
-  <link rel="stylesheet" href="./web/spatial-surface.css?v=horizontal-retrained-2">
-  <script type="module" src="./web/main.js?v=horizontal-retrained-2"></script>
+  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=horizontal-modes-3">
+  <link rel="stylesheet" href="./web/style.css?v=horizontal-modes-3">
+  <link rel="stylesheet" href="./web/field-scene.css?v=horizontal-modes-3">
+  <link rel="stylesheet" href="./web/model-scene.css?v=horizontal-modes-3">
+  <link rel="stylesheet" href="./web/prior-density.css?v=horizontal-modes-3">
+  <link rel="stylesheet" href="./web/spatial-surface.css?v=horizontal-modes-3">
+  <script type="module" src="./web/main.js?v=horizontal-modes-3"></script>
 </head>
 <body>
   <a class="skip-link" href="#priors">실험으로 이동</a>
   <header class="mast">
     <div class="container mast-inner">
       <a class="brand" href="#top" aria-label="Prior / Flow 처음으로"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25C14 25 9 7 28 7M4 16C15 16 18 16 28 16M4 7C14 7 9 25 28 25" stroke="currentColor" stroke-width="2.4"/></svg><span>prior <span class="brand-slash">/</span> flow</span></a>
-      <label class="target-picker" for="target-select"><span>Target</span><select id="target-select" aria-label="Target 분포" disabled><option value="bimodal">GMM-2</option><option value="asymmetric3">GMM-3</option><option value="asymmetric4">GMM-4</option></select></label>
+      <label class="target-picker" for="target-select"><span>Target</span><select id="target-select" aria-label="Target 분포" disabled><option value="bimodal">2-mode GMM</option><option value="asymmetric3">3-mode GMM</option><option value="asymmetric4">4-mode GMM</option></select></label>
       <nav class="chapter-nav" aria-label="실험 목차"><a href="#priors" data-chapter="priors">분포</a><a href="#field" data-chapter="field">속도 분산</a><a href="#model" data-chapter="model">학습 오차</a><a href="#results" data-chapter="results">결과</a></nav>
       <a class="source-link" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noopener noreferrer" aria-label="GitHub 소스 코드, 새 탭"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span>GitHub</span></a>
     </div>
@@ -78,9 +78,9 @@
         <table class="result-table">
           <thead><tr><th scope="col">Target</th><th scope="col">평균 분산</th><th scope="col">CFM 평균 오차</th><th scope="col">CFM 겹침</th><th scope="col">Oracle 겹침</th></tr></thead>
           <tbody>
-<tr><th scope="row">GMM-2</th><td><span class="result-pair"><span>3.948</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.759</strong></span><small class="result-delta">-4.8%</small></td><td><span class="result-pair"><span>0.0296</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0570</strong></span><small class="result-delta">+92.6%</small></td><td><span class="result-pair"><span>30.8%</span><span class="result-arrow" aria-hidden="true">→</span><strong>27.6%</strong></span></td><td><span class="result-pair"><span>30.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>30.8%</strong></span></td></tr>
-<tr><th scope="row">GMM-3</th><td><span class="result-pair"><span>4.134</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.980</strong></span><small class="result-delta">-3.7%</small></td><td><span class="result-pair"><span>0.0537</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0806</strong></span><small class="result-delta">+50.1%</small></td><td><span class="result-pair"><span>33.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>28.1%</strong></span></td><td><span class="result-pair"><span>34.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>29.5%</strong></span></td></tr>
-<tr><th scope="row">GMM-4</th><td><span class="result-pair"><span>4.240</span><span class="result-arrow" aria-hidden="true">→</span><strong>4.113</strong></span><small class="result-delta">-3.0%</small></td><td><span class="result-pair"><span>0.0550</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0742</strong></span><small class="result-delta">+34.9%</small></td><td><span class="result-pair"><span>25.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>24.6%</strong></span></td><td><span class="result-pair"><span>26.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>25.5%</strong></span></td></tr>
+<tr><th scope="row">2-mode GMM</th><td><span class="result-pair"><span>3.948</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.759</strong></span><small class="result-delta">-4.8%</small></td><td><span class="result-pair"><span>0.0296</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0570</strong></span><small class="result-delta">+92.6%</small></td><td><span class="result-pair"><span>30.8%</span><span class="result-arrow" aria-hidden="true">→</span><strong>27.6%</strong></span></td><td><span class="result-pair"><span>30.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>30.8%</strong></span></td></tr>
+<tr><th scope="row">3-mode GMM</th><td><span class="result-pair"><span>4.134</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.980</strong></span><small class="result-delta">-3.7%</small></td><td><span class="result-pair"><span>0.0537</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0806</strong></span><small class="result-delta">+50.1%</small></td><td><span class="result-pair"><span>33.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>28.1%</strong></span></td><td><span class="result-pair"><span>34.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>29.5%</strong></span></td></tr>
+<tr><th scope="row">4-mode GMM</th><td><span class="result-pair"><span>4.240</span><span class="result-arrow" aria-hidden="true">→</span><strong>4.113</strong></span><small class="result-delta">-3.0%</small></td><td><span class="result-pair"><span>0.0550</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0742</strong></span><small class="result-delta">+34.9%</small></td><td><span class="result-pair"><span>25.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>24.6%</strong></span></td><td><span class="result-pair"><span>26.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>25.5%</strong></span></td></tr>
 </tbody>
         </table>
       </div>
