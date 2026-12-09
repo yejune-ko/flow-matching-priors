@@ -1,8 +1,13 @@
-import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=graphic-polish-1";
-import { createCanvasSurface } from "./canvas-surface.js?v=graphic-polish-1";
-import { makeVarianceTexture } from "./variance-texture.js?v=graphic-polish-1";
+import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=smooth-time-1";
+import { createCanvasSurface } from "./canvas-surface.js?v=smooth-time-1";
+import { makeVarianceTexture } from "./variance-texture.js?v=smooth-time-1";
+import { createFieldGPU } from "./field-gpu.js?v=smooth-time-1";
 
 const preparedFields = new WeakMap();
+const preparedLRU = new Map();
+const PREPARED_BUDGET = 64 * 1024 * 1024;
+const PLAYBACK_TEXTURE_SIZE = 160;
+let preparedBytes = 0;
 const DEFAULT_CAMERA = { az: -.72, el: .7 };
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -37,7 +42,7 @@ function contourCoverage(sample, threshold, pixels, width = 1) {
 
 function makeTexture(spec) {
   if (spec.kind === "variance") return makeVarianceTexture(spec, sampleWithGradient);
-  const size = 640, n = spec.axis.length;
+  const size = spec.textureSize || 640, n = spec.axis.length;
   const texture = document.createElement("canvas"); texture.width = texture.height = size;
   const ctx = texture.getContext("2d"), pixels = ctx.createImageData(size, size);
   const white = rgb(COLORS.paper), end = rgb(spec.color || "#626d7c");
@@ -127,6 +132,16 @@ function makeMesh(spec) {
   }
   return { vertices, indices };
 }
+function dropPrepared(data) {
+  const entry = preparedLRU.get(data);
+  if (!entry) return;
+  preparedLRU.delete(data); preparedBytes -= entry.bytes;
+  const styles = preparedFields.get(entry.key);
+  if (styles?.get(entry.style) === data) styles.delete(entry.style);
+}
+function trimPrepared() {
+  while (preparedBytes > PREPARED_BUDGET && preparedLRU.size > 1) dropPrepared(preparedLRU.keys().next().value);
+}
 function prepare(spec) {
   const key = spec.kind === "overlap" ? spec.analysis : spec.values;
   let styles = preparedFields.get(key);
@@ -135,14 +150,25 @@ function prepare(spec) {
   // Quantize only the stroke display size, not the data or the color scale.
   // Limit retained sizes so repeatedly resizing a page cannot grow the cache.
   const paintSize = Math.max(8, Math.round((spec.paintSize || 640) / 8) * 8);
-  const style = [spec.kind, spec.limit, spec.color, palette, paintSize].join("/");
+  const textureSize = spec.playing ? PLAYBACK_TEXTURE_SIZE : 0;
+  const style = [spec.kind, spec.limit, spec.color, palette, paintSize, textureSize].join("/");
   if (!styles.has(style)) {
-    const texture = makeTexture({ ...spec, paintSize });
-    if (styles.size >= 3) styles.delete(styles.keys().next().value);
-    styles.set(style, { texture, mesh: null, footprint: spec.kind === "overlap" ? makeFootprint(texture) : null });
+    const texture = makeTexture({ ...spec, paintSize, textureSize });
+    if (styles.size >= 3) dropPrepared(styles.values().next().value);
+    const data = { texture, mesh: null, footprint: spec.kind === "overlap" ? makeFootprint(texture) : null };
+    styles.set(style, data);
+    const bytes = texture.width * texture.height * 4 * (data.footprint ? 2 : 1);
+    preparedLRU.set(data, { key, style, bytes }); preparedBytes += bytes;
   }
   const data = styles.get(style);
-  if (spec.mode === "surface" && !data.mesh) data.mesh = makeMesh(spec);
+  const entry = preparedLRU.get(data);
+  preparedLRU.delete(data); preparedLRU.set(data, entry);
+  if (spec.mode === "surface" && !data.mesh) {
+    data.mesh = makeMesh(spec);
+    const bytes = data.mesh.vertices.byteLength + data.mesh.indices.byteLength;
+    entry.bytes += bytes; preparedBytes += bytes;
+  }
+  trimPrepared();
   return data;
 }
 
@@ -167,7 +193,7 @@ export function spatialProjection(width, height, axis, limit, camera = DEFAULT_C
   ]);
   return { project, matrix, zScale, scale, lo, hi, mid, span, left: pad.left, top: pad.top, right: width - pad.right, bottom: height - pad.bottom, side: Math.min(width - pad.left - pad.right, height - pad.top - pad.bottom) };
 }
-function flatProjection(width, height, axis) {
+export function flatProjection(width, height, axis) {
   const lo = axis[0], hi = axis.at(-1), span = hi - lo;
   const side = Math.max(1, Math.min(width - 59, height - 49));
   const left = 37 + (width - 59 - side) / 2, top = 18 + (height - 49 - side) / 2;
@@ -323,31 +349,36 @@ export function createSpatialSurface(host, options = {}) {
   for (const layer of [back, glCanvas, softwareCanvas]) layer.setAttribute("aria-hidden", "true");
   canvas.tabIndex = 0; canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", options.label || "분포 비교 그래프");
   host.replaceChildren(back, glCanvas, softwareCanvas, canvas);
-  let spec, frame, gl, software, glTried = false, drag = null, dragging = false, suppressClick = false, pickVertices = null;
+  let spec, frame, gpu, gpuTried = false, gpuData = null, gl, software, glTried = false, drag = null, dragging = false, suppressClick = false, pickVertices = null;
   let lastBaseKey = "", lastData, lastMode;
+  glCanvas.addEventListener("webglcontextlost", event => {
+    event.preventDefault();
+    gpu = null; gl = null; gpuTried = true; glTried = false;
+    lastData = null; pickVertices = null;
+    host.dataset.rendererNote = "WebGL context lost; using the Canvas fallback";
+    options.onInvalidate?.();
+  });
+  glCanvas.addEventListener("webglcontextrestored", () => {
+    gpu = null; gl = null; gpuTried = false; glTried = false;
+    lastData = null; pickVertices = null;
+    options.onInvalidate?.();
+  });
   function resize(layer, width, height, dpr) {
     const w = Math.round(width * dpr), h = Math.round(height * dpr);
     if (layer.width !== w) layer.width = w; if (layer.height !== h) layer.height = h;
   }
   function render(next) {
+    const renderStart = performance.now();
     spec = { limit: 12, mode: "flat", camera: DEFAULT_CAMERA, kind: "variance", ...next };
     const { width, height } = host.getBoundingClientRect(); if (width < 10 || height < 10) return null;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (spec.mode === "surface" && !glTried) {
-      glTried = true;
-      try { gl = createGL(glCanvas); } catch (error) { gl = null; host.dataset.rendererNote = error.message; }
-      if (!gl) software = createCanvasSurface(softwareCanvas);
-    }
-    const mode = spec.mode;
-    host.dataset.view = mode; host.dataset.renderer = mode === "surface" ? (gl ? "webgl" : "canvas-3d") : "canvas";
+    const dpr = Math.min(window.devicePixelRatio || 1, 2), mode = spec.mode;
+    host.dataset.view = mode;
     for (const layer of [back, glCanvas, softwareCanvas, canvas]) resize(layer, width, height, dpr);
     const ctx = canvas.getContext("2d"), bg = back.getContext("2d");
     for (const context of [ctx, bg]) { context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0); context.lineJoin = "round"; context.lineCap = "round"; }
     ctx.clearRect(0, 0, width, height);
     const projection = mode === "surface" ? spatialProjection(width, height, spec.axis, spec.limit, spec.camera) : flatProjection(width, height, spec.axis);
-    frame = { ...projection, ctx, width, height, mode, heightAt: (x, y) => spec.values ? sampleGrid(spec.values, spec.axis.length, (x - projection.lo) / projection.span, (y - projection.lo) / projection.span) : 0 };
-    glCanvas.hidden = mode !== "surface" || !gl;
-    softwareCanvas.hidden = mode !== "surface" || Boolean(gl);
+    frame = { ...projection, ctx, width, height, mode, playing: Boolean(spec.playing), heightAt: (x, y) => spec.values ? sampleGrid(spec.values, spec.axis.length, (x - projection.lo) / projection.span, (y - projection.lo) / projection.span) : 0 };
     const ready = spec.values && (spec.kind !== "overlap" || spec.analysis);
     if (!ready) {
       bg.clearRect(0, 0, width, height); glCanvas.hidden = true; softwareCanvas.hidden = true;
@@ -355,27 +386,68 @@ export function createSpatialSurface(host, options = {}) {
       ctx.fillText(spec.loadingText || "불러오는 중…", width / 2, height / 2);
       lastData = null; pickVertices = null; return frame;
     }
-    const data = prepare({ ...spec, mode, paintSize: frame.side });
-    const key = [width, height, dpr, mode, spec.camera.az, spec.camera.el].join("/");
+    if (!gpuTried) {
+      gpuTried = true;
+      try {
+        gpu = createFieldGPU(glCanvas);
+        if (!gpu) host.dataset.rendererNote = "WebGL2 unavailable; using the Canvas fallback";
+        else delete host.dataset.rendererNote;
+      } catch (error) { host.dataset.rendererNote = error.message; }
+    }
+    if (!gpu && mode === "surface" && !glTried) {
+      glTried = true;
+      try { gl = createGL(glCanvas); } catch (error) { host.dataset.rendererNote = error.message; }
+      if (!gl) software = createCanvasSurface(softwareCanvas);
+    }
+    host.dataset.renderer = gpu ? "webgl2-field" : mode === "surface" ? (gl ? "webgl" : "canvas-3d") : "canvas";
+    glCanvas.hidden = !gpu && (mode !== "surface" || !gl);
+    softwareCanvas.hidden = Boolean(gpu) || mode !== "surface" || Boolean(gl);
+    let data;
+    const prepareStart = performance.now();
+    if (gpu) {
+      if (!gpuData || gpuData.values !== spec.values || gpuData.density !== spec.density || gpuData.errors !== spec.errors || gpuData.analysis !== spec.analysis) {
+        gpuData = { values: spec.values, density: spec.density, errors: spec.errors, analysis: spec.analysis, mesh: gpuData?.values === spec.values ? gpuData.mesh : null };
+      }
+      data = gpuData;
+    } else data = prepare({ ...spec, mode, paintSize: frame.side });
+    host.dataset.textureSize = gpu ? "native" : String(data.texture.width);
+    host.dataset.playing = String(Boolean(spec.playing));
+    host.dataset.prepareMs = (performance.now() - prepareStart).toFixed(1);
+    const palette = spec.colorStops?.map(stop => stop.join(":")).join(",") || "";
+    const key = [width, height, dpr, mode, spec.kind, spec.limit, spec.color, palette, spec.camera.az, spec.camera.el].join("/");
     if (data !== lastData || key !== lastBaseKey || mode !== lastMode) {
       bg.clearRect(0, 0, width, height);
-      if (mode === "surface") {
+      if (gpu) {
+        if (mode === "surface") mapFloorLayer(bg, frame);
+        else if (spec.kind === "overlap") flatMapGuides(bg, frame);
+        else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
+        try {
+          if (!gpu.draw(spec, frame)) throw new Error("The GPU context is unavailable");
+        } catch (error) {
+          // An unavailable/lost GPU never prevents reading the experiment.
+          // The CPU path keeps full paused quality and the same analysis.
+          host.dataset.rendererNote = error.message; gpu = null; lastData = null;
+          return render(next);
+        }
+      } else if (mode === "surface") {
         mapFloorLayer(bg, frame, data.footprint);
         if (gl) gl.draw(data, projection.matrix); else software.draw(data, frame);
-      }
-      else {
+      } else {
         if (spec.kind === "overlap") flatMapGuides(bg, frame);
         else { bg.fillStyle = COLORS.paper; bg.fillRect(frame.left, frame.top, frame.side, frame.side); }
-        bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = "high";
+        bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = spec.playing ? "low" : "high";
         bg.drawImage(data.texture, frame.left, frame.top, frame.side, frame.side);
         if (spec.kind === "variance") varianceMapGuides(bg, frame);
       }
       pickVertices = null;
       lastData = data; lastBaseKey = key; lastMode = mode;
     }
+    if (gpu && mode === "flat" && spec.kind === "variance") varianceMapGuides(ctx, frame);
     axes(ctx, frame, spec.limit, true); cursor(ctx, frame, spec);
+    host.dataset.renderMs = (performance.now() - renderStart).toFixed(1);
     return frame;
   }
+
   function hitPoint(event) {
     if (!frame || !spec?.values || (spec.kind === "overlap" && !spec.analysis) || dragging) return null;
     const rect = canvas.getBoundingClientRect(), px = event.clientX - rect.left, py = event.clientY - rect.top, n = spec.axis.length;
@@ -383,8 +455,11 @@ export function createSpatialSurface(host, options = {}) {
       if (px < frame.left || px > frame.right || py < frame.top || py > frame.bottom) return null;
       return { ix: Math.round((px - frame.left) / frame.side * (n - 1)), iy: Math.round((frame.bottom - py) / frame.side * (n - 1)) };
     }
-    const mesh = lastData?.mesh;
-    if (!mesh) return null;
+    if (!lastData) return null;
+    // GPU frames use the same 129² grid, displaced in the vertex shader.
+    // Materialize its CPU geometry only when a user actually picks the surface.
+    if (!lastData.mesh) lastData.mesh = makeMesh(spec);
+    const mesh = lastData.mesh;
     // Intersect the same refined triangles that WebGL draws. Triangulating
     // only the native grid gives different heights inside each bilinear cell.
     if (!pickVertices) pickVertices = Array.from({ length: mesh.vertices.length / 8 }, (_, i) => {

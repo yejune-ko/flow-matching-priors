@@ -14,6 +14,29 @@
 
 홈페이지는 그래프와 조작에 필요한 설명만 표시한다. 분포 파라미터, 수식과 학습 조건은 아래 문서와 실험 코드에서 확인할 수 있다. 분포 그림은 독립 endpoint의 선형 보간이며, 학습된 velocity field의 ODE 궤적은 아니다.
 
+## 시간 재생과 데이터 전송
+
+웹은 **401개 시점, 시간 간격 0.0025**를 사용한다. 이전의 21개 시점·간격 0.05보다 시간 구간이 20배 촘촘하다. 재생 데이터는 [04_export_playback.py](experiments/04_export_playback.py)에서 해상도를 지정해 다시 만들 수 있다.
+
+```sh
+# 저장된 12개 모델을 유지하고 401개 시점에서 다시 평가
+python experiments/04_export_playback.py --time-steps 400
+
+# 더 작은 시간 간격: 1001개 시점, dt=0.001
+python experiments/04_export_playback.py --time-steps 1000
+```
+
+각 시점의 Gaussian conditioning 계수를 Float64로 계산하고, 학습된 CFM·Oracle 모델도 해당 시점에서 직접 평가한다. 기존 두 프레임 사이의 오차 지도를 시간 보간하지 않는다. 01~03의 학습 표본·모델·21개 시점 held-out 통계는 연구 기준 자료로 유지하며, 촘촘한 웹 재생 자료는 [data/playback](data/playback/)에 따로 저장한다.
+
+- **작은 첫 요청:** 전체 위치의 반복되는 값을 JSON으로 받는 대신, 약 0.208 MB의 압축 계수·목록을 먼저 받는다. Worker가 계수로 밀도·분산·속도·posterior를 복원한다. 01·02에는 학습 오차 파일이 필요하지 않다.
+- **구간 단위 전송:** 03의 오차는 5개 시점씩 나눈 Float32 파일로 받고 다음 구간을 미리 읽는다. 초기 t=0.6 구간은 약 0.190 MB이다. 모든 재생 데이터의 파일 합계는 약 15.9 MB이다. 처음부터 전체를 다운로드하지 않는다.
+- **무손실 압축:** 시간에 따른 Float32 비트 패턴의 차분, zigzag, byte shuffle, gzip을 사용한다. 원래 Float32 배열을 비트 단위로 복원하며, 압축을 위해 값을 양자화하지 않는다. 파일 이름에 내용 hash를 넣어 캐시가 다른 배포의 자료와 섞이지 않게 한다.
+- **제한된 메모리:** 화면 쪽은 최대 40개 시점, Worker는 최대 4개 압축 해제 구간을 보관한다. 시간 해상도를 높여도 전체 시점의 배열·질감을 메모리에 동시에 만들지 않는다. 멀리 이동하면 불필요한 구간 요청을 취소한다.
+- **화면 갱신:** 0→1 재생은 8초를 기준으로 `requestAnimationFrame`의 경과 시간을 사용한다. 준비된 시점을 한 번에 교체하고, 데이터가 늦으면 현재 화면을 유지한 채 기다린다. 화면 밖의 그래프와 변하지 않는 출발·도착 분포는 다시 그리지 않는다.
+- **그래프 렌더링:** WebGL2에서는 65×65 스칼라 필드를 GPU로 보내 색·경계·등고선을 직접 계산한다. 3D 메시도 고정 격자를 재사용한다. WebGL을 사용할 수 없는 환경은 Canvas로 동작하며, 재생 중 표시 작업량을 줄이고 정지하면 원래 품질로 돌아온다. 통계와 선택값은 표시 해상도와 무관하게 원본 격자에서 계산한다.
+
+재생 속도는 기기·브라우저와 네트워크 상태에 따라 달라질 수 있다. 재생 자료의 형식과 검증 기록은 [형식 문서](data/playback/README.md)와 [validation.json](data/playback/validation.json)에 있다. 새 데이터의 원래 21개 시점에서는 밀도·분산 배열과 두 prior·두 objective의 공간 분류 및 겹침 비율이 기존 자료와 동일한지 검사한다.
+
 ## 실험 설계
 
 Gaussian prior는 $N(0,I)$이다. GMM prior의 두 성분은 가중치가 같고 중심은 $m=(0.54,-0.72)^\top$와 $-m$이다. 각 성분의 covariance $I-mm^\top$에 성분 중심 사이의 covariance $mm^\top$를 더하면 전체 covariance가 $I$가 된다. 공통 target은 중심이 $(-1.36,-1.02)$와 $(1.36,1.02)$이고 두 성분의 가중치가 같은 GMM이다. Target 전체의 평균 0, 가로·세로 분산 2.81과 1.69, 두 좌표의 covariance 1.92는 기존 실험 설계와 같다. [분포 파라미터와 표본 설정](data/prior_comparison/setup.json)
@@ -51,7 +74,7 @@ Oracle baseline도 exact velocity를 정답으로 학습하는 MLP이므로 예�
 
 이 기준은 극저밀도 꼬리의 극단값을 제외하면서, 주요 분포 영역 내부의 공간적 겹침을 보려는 설정이다. Prior마다 분석 영역이 다르므로 이 비율을 전체 prior의 우열로 해석하지 않는다. 분포·학습 데이터는 변경하지 않았다.
 
-표시에는 원본 65 × 65 격자를 보간한 고해상도 질감과 129 × 129 입체 메시를 사용한다. 경계와 면은 같은 보간 필드 및 분석 임계값을 사용한다. 경계를 부드럽게 그리는 처리는 시각화에만 적용하며, 작은 겹침 영역을 없애거나 영역을 확장하지 않는다. HDR·분위수·상위 영역·겹침 비율은 원본 격자에서 계산한다. 두 보기 사이를 전환하거나 표면을 회전해도 분석 결과는 같다.
+표시에는 원본 65 × 65 격자의 bilinear 보간과 129 × 129 입체 메시를 사용한다. WebGL2 경로는 화면의 각 픽셀에서 필드를 직접 읽고, Canvas 경로는 보간 질감을 사용한다. 경계와 면은 같은 보간 필드 및 분석 임계값을 사용한다. 경계를 부드럽게 그리는 처리는 시각화에만 적용하며, 작은 겹침 영역을 없애거나 영역을 확장하지 않는다. HDR·분위수·상위 영역·겹침 비율은 원본 격자에서 계산한다. 두 보기 사이를 전환하거나 표면을 회전해도 분석 결과는 같다.
 
 ## 관측 결과
 
@@ -86,6 +109,7 @@ python -m pip install numpy scipy torch
 python experiments/01_compare_priors.py
 python experiments/02_inspect_local_variance.py
 python experiments/03_compare_learned_errors.py --device cpu
+python experiments/04_export_playback.py --time-steps 400
 ```
 
 | 생성 코드 | 산출물 |
@@ -93,6 +117,7 @@ python experiments/03_compare_learned_errors.py --device cpu
 | [01_compare_priors.py](experiments/01_compare_priors.py) | 분포 설정, endpoint 표본, 시연용 산점도 표본 · [prior_comparison](data/prior_comparison/) |
 | [02_inspect_local_variance.py](experiments/02_inspect_local_variance.py) | 21개 시점의 65 × 65 격자에 계산한 밀도, 속도, 분산, component posterior · [local_variance](data/local_variance/) |
 | [03_compare_learned_errors.py](experiments/03_compare_learned_errors.py) | 학습 가중치, 격자별 오차, held-out 통계, 학습 곡선 · [learned_errors](data/learned_errors/) |
+| [04_export_playback.py](experiments/04_export_playback.py) | 저장 모델을 새 시점에서 평가한 웹 재생 자료, 해석 계수, 압축 구간, 검증 기록 · [playback](data/playback/) |
 
 ## 참고 문헌
 

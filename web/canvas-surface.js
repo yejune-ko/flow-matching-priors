@@ -5,6 +5,7 @@ const LIGHT_LENGTH = Math.hypot(-.35, -.45, .82);
 const LIGHT_X = -.35 / LIGHT_LENGTH, LIGHT_Y = -.45 / LIGHT_LENGTH, LIGHT_Z = .82 / LIGHT_LENGTH;
 const ALPHA_CUTOFF = .35 * 255;
 const MAX_SUPERSAMPLED_PIXELS = 900_000;
+const MAX_PLAYBACK_PIXELS = 65_536;
 
 function texturePixels(data) {
   let texture = textureCache.get(data);
@@ -32,8 +33,11 @@ export function createCanvasSurface(canvas) {
     output.clearRect(0, 0, canvas.width, canvas.height);
     if (!data?.mesh || !frame || frame.width <= 0 || frame.height <= 0) return;
 
-    // Supersample modestly; never use fewer than one sample per CSS pixel.
-    const scale = Math.max(1, Math.min(1.5, Math.sqrt(MAX_SUPERSAMPLED_PIXELS / (frame.width * frame.height))));
+    // Playback keeps the exact 129² geometry with a bounded raster budget.
+    // Pausing restores the original supersampled image in the next render.
+    const scale = frame.playing
+      ? Math.min(1, Math.sqrt(MAX_PLAYBACK_PIXELS / (frame.width * frame.height)))
+      : Math.max(1, Math.min(1.5, Math.sqrt(MAX_SUPERSAMPLED_PIXELS / (frame.width * frame.height))));
     const nextWidth = Math.max(1, Math.round(frame.width * scale));
     const nextHeight = Math.max(1, Math.round(frame.height * scale));
     if (width !== nextWidth || height !== nextHeight) {
@@ -109,7 +113,7 @@ export function createCanvasSurface(canvas) {
       }
     }
     bufferContext.putImageData(image, 0, 0);
-    output.imageSmoothingEnabled = true; output.imageSmoothingQuality = "high";
+    output.imageSmoothingEnabled = true; output.imageSmoothingQuality = frame.playing ? "low" : "high";
     output.drawImage(bufferCanvas, 0, 0, canvas.width, canvas.height);
     return { width, height, triangles: indices.length / 3 };
   }

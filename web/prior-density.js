@@ -1,5 +1,5 @@
-import { COLORS, FONT_FAMILY } from "./theme.js?v=graphic-polish-1";
-import { scatter } from "./plots.js?v=graphic-polish-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=smooth-time-1";
+import { scatter } from "./plots.js?v=smooth-time-1";
 
 // Independent Gaussian mixture interpolation on the experiment grid.
 const contourCache = new WeakMap();
@@ -20,14 +20,23 @@ function densityGrid(axis,source,target,t){
   return out;
 }
 
-function makeDensityCache(setup,index){
+function densityLimit(setup,index){
+  const declared=Number(index.density_max);
+  if(Number.isFinite(declared)&&declared>0)return Math.max(.1,Math.ceil(declared*10)/10);
+  // Legacy datasets may not declare a global maximum. The sum of component
+  // peaks is a fixed upper bound; it needs no per-time spatial grids.
   let peak=0;
-  const grids=index.times.map(t=>Object.fromEntries(["gaussian","gmm"].map(prior=>{
-    const values=densityGrid(index.axis,setup.priors[prior],setup.target,t);
-    for(const p of values)peak=Math.max(peak,p);
-    return [prior,values];
-  })));
-  return {grids,zMax:Math.max(.1,Math.ceil(peak*10)/10)};
+  for(const t of index.times)for(const prior of ["gaussian","gmm"]){
+    const source=setup.priors[prior],target=setup.target,a=1-t,b=t;
+    let bound=0;
+    source.weights.forEach((w,i)=>target.weights.forEach((q,j)=>{
+      const s=source.covariances[i],r=target.covariances[j];
+      const xx=a*a*s[0][0]+b*b*r[0][0],xy=a*a*s[0][1]+b*b*r[0][1],yy=a*a*s[1][1]+b*b*r[1][1];
+      bound+=w*q/(2*Math.PI*Math.sqrt(xx*yy-xy*xy));
+    }));
+    peak=Math.max(peak,bound);
+  }
+  return Math.max(.1,Math.ceil(peak*10)/10);
 }
 
 function projectCamera(width,height,axis,zMax,camera){
@@ -62,8 +71,12 @@ function contourSegments(axis,values,level){
 }
 
 function getContours(axis,values,zMax){
-  if(!contourCache.has(values))contourCache.set(values,Array.from({length:5},(_,i)=>{const level=zMax*(i+1)/6;return {level,segments:contourSegments(axis,values,level)};}));
-  return contourCache.get(values);
+  let cached=contourCache.get(values);
+  if(!cached||cached.zMax!==zMax){
+    cached={zMax,contours:Array.from({length:5},(_,i)=>{const level=zMax*(i+1)/6;return {level,segments:contourSegments(axis,values,level)};})};
+    contourCache.set(values,cached);
+  }
+  return cached.contours;
 }
 
 function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
@@ -128,10 +141,11 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
   }
 }
 
-export function createPriorView(host){
+export function createPriorView(host,controls={}){
   const $=s=>host.querySelector(s),canvases=["gaussian","gmm"].map(prior=>({prior,canvas:$("#scatter-"+prior)}));
   const presets={iso:{az:-.78,el:.58},top:{az:0,el:Math.PI/2},side:{az:-.78,el:.16}};
-  let mode="density",view="iso",camera={...presets.iso},cache=null,lastSetup=null,drag=null,current=null,frame=0,lastKey="";
+  let mode="density",view="iso",camera={...presets.iso},lastSetup=null,lastIndex=null,zMax=1,drag=null,current=null,frame=0,lastKey="",lastDensity=null;
+  const fallbackFrames=new Map();
   function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(current)render(current);});}
   function sync(){
     host.dataset.priorMode=mode;
@@ -155,18 +169,38 @@ export function createPriorView(host){
   sync();
   if(document.fonts?.ready)document.fonts.ready.then(()=>{lastKey="";schedule();});
   function render(state){
-    current=state;if(!state.setup||!state.localIndex)return;
-    if(lastSetup!==state.setup){cache=makeDensityCache(state.setup,state.localIndex);lastSetup=state.setup;lastKey="";}
-    const density=cache.grids[state.timeIndex],axis=state.localIndex.axis,contours=$("#contours").checked,dpr=Math.min(window.devicePixelRatio||1,2);
+    current=state;
+    if(controls.isVisible&&!controls.isVisible("priors"))return;
+    if(!state.setup||!state.localIndex)return;
+    if(lastSetup!==state.setup||lastIndex!==state.localIndex){
+      zMax=densityLimit(state.setup,state.localIndex);lastSetup=state.setup;lastIndex=state.localIndex;
+      fallbackFrames.clear();lastKey="";lastDensity=null;
+    }
+    const axis=state.localIndex.axis,contours=$("#contours").checked,dpr=Math.min(window.devicePixelRatio||1,2),source=state.fieldFrame;
+    const matches=source&&(!Number.isFinite(source.time_index)||source.time_index===state.timeIndex)
+      &&(!Number.isFinite(source.t)||Math.abs(source.t-state.time)<1e-7)
+      &&["gaussian","gmm"].every(prior=>source[prior]?.density?.length===axis.length**2);
+    let density;
+    if(matches)density=source;
+    else{
+      density=fallbackFrames.get(state.timeIndex);
+      if(!density){
+        density=Object.fromEntries(["gaussian","gmm"].map(prior=>[prior,{density:densityGrid(axis,state.setup.priors[prior],state.setup.target,state.time)}]));
+        if(fallbackFrames.size>=4)fallbackFrames.delete(fallbackFrames.keys().next().value);
+        fallbackFrames.set(state.timeIndex,density);
+      }
+    }
     const key=[mode,state.timeIndex,contours,camera.az,camera.el,dpr,...canvases.flatMap(({canvas})=>{const r=canvas.getBoundingClientRect();return [r.width,r.height];})].join("/");
-    if(key===lastKey)return;lastKey=key;
+    if(key===lastKey&&density===lastDensity)return;lastKey=key;lastDensity=density;
     for(const {prior,canvas} of canvases){
-      const name=prior==="gaussian"?"Gaussian":"GMM",values=density[prior];
-      canvas.setAttribute("aria-label",mode==="density"?name+" 확률 밀도, t="+state.time.toFixed(2)+". 드래그 또는 방향키로 두 그래프 회전":name+" 선형 보간 표본, t="+state.time.toFixed(2));
-      if(mode==="density")drawDensity(canvas,axis,values,cache.zMax,COLORS[prior],camera,contours,dpr);
+      const name=prior==="gaussian"?"Gaussian":"GMM",values=density[prior].density;
+      const label=mode==="density"?name+" 확률 밀도, t="+state.time.toFixed(4)+". 드래그 또는 방향키로 두 그래프 회전":name+" 선형 보간 표본, t="+state.time.toFixed(4);
+      if(canvas.getAttribute("aria-label")!==label)canvas.setAttribute("aria-label",label);
+      if(mode==="density")drawDensity(canvas,axis,values,zMax,COLORS[prior],camera,contours,dpr);
       else scatter(canvas,axis,state.setup.samples[prior],state.time,COLORS[prior],{density:contours?values:null});
     }
-    $("#prior-z-range").textContent=mode==="density"?"z: 0–"+cache.zMax.toFixed(2):"";
+    const range=mode==="density"?"z: 0–"+zMax.toFixed(2):"",rangeNode=$("#prior-z-range");
+    if(rangeNode.textContent!==range)rangeNode.textContent=range;
   }
   return {render};
 }

@@ -8,7 +8,7 @@ const smooth = (a, b, value) => {
 // Continuous color and isolines describe the original variance field. Neither
 // the color scale nor the contour levels depend on the current frame's range.
 export function makeVarianceTexture(spec, sample) {
-  const size = 768, n = spec.axis.length;
+  const size = spec.textureSize || 768, n = spec.axis.length;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const context = canvas.getContext("2d"), image = context.createImageData(size, size);

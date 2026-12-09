@@ -1,4 +1,4 @@
-import { COLORS, FONT_FAMILY } from "./theme.js?v=graphic-polish-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=smooth-time-1";
 
 // Actual saved endpoint samples, projected into three 2D time slices.
 // Connecting segments depict the same independent linear interpolation as the first experiment.

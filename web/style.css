@@ -72,7 +72,7 @@ svg { flex:none; vertical-align:middle; }
 .playing .pause-icon { display:block; }
 .time-label { white-space:nowrap; font-size:.875rem; color:var(--muted); }
 .time-label i { font-style:normal; color:var(--ink); margin-left:3px; }
-.time-control output { min-width:45px; font-family:var(--mono); font-size:.875rem; font-weight:500; font-variant-numeric:tabular-nums; }
+.time-control output { min-width:6ch; font-family:var(--mono); font-size:.875rem; font-weight:500; font-variant-numeric:tabular-nums; }
 .range-wrap { display:flex; align-items:center; flex:1; gap:13px; color:var(--muted); font-size:.875rem; font-family:var(--mono); min-width:50px; }
 input[type="range"] { appearance:none; -webkit-appearance:none; width:100%; min-width:45px; height:22px; background:transparent; cursor:pointer; margin:0; --progress:30%; }
 input[type="range"]::-webkit-slider-runnable-track { height:3px; background:linear-gradient(to right,var(--gaussian) var(--progress),#dde1e7 var(--progress)); border-radius:3px; }

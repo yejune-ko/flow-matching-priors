@@ -1,12 +1,12 @@
-import { createSpatialSurface } from "./spatial-surface.js?v=graphic-polish-1";
-import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=graphic-polish-1";
+import { createSpatialSurface, flatProjection } from "./spatial-surface.js?v=smooth-time-1";
+import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=smooth-time-1";
 
 const PRIORS = ["gaussian", "gmm"];
 const NAME = { gaussian: "Gaussian", gmm: "GMM" };
 const PAIR_COLORS = [["#7139c6", "#007b79"], ["#b45309", "#be185d"]];
 const HEAT_COLOR = "#626d7c";
-// Exported data at 73b6a33: max total variance over both priors and all 21
-// complete grids is 10.60914. Keep the same zero-based range at every time.
+// Dense export: max total variance over both priors and all 401 grids is
+// 10.72866. Keep the same zero-based range at every time.
 const VARIANCE_LIMIT = 12;
 // One fixed spatial display multiplier for the raw conditional velocities.
 // Posterior changes opacity/width only, never the vector direction or length.
@@ -240,6 +240,14 @@ function drawSelectedRoute(plane, point, pair, axis, time, markers = false) {
   ctx.restore();
 }
 
+function contextMarkup(prior, pairOrder) {
+  return `<div class="field-context-title">선택한 위치를 지나는 평균 경로</div>
+        <div class="field-context-stages">${CONTEXT_STAGES.map(stage => `<div class="field-context-stage" data-context-stage="${stage}"><div class="field-context-heading"><strong>${{ source: "출발", current: "현재", target: "도착" }[stage]}</strong><small ${stage === "current" ? "data-context-time" : ""}>${stage === "source" ? "t = 0" : stage === "target" ? "t = 1" : ""}</small></div><svg class="field-context" data-context-plot="${stage}" viewBox="0 0 ${CONTEXT.box} ${CONTEXT.box}" ${stage === "current" ? 'role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"' : 'role="img"'} aria-label="${NAME[prior]} ${{ source: "출발 분포와 출발 조건부 평균", current: "현재 분포와 조건부 평균 경로. 마우스로 위치 이동, 클릭으로 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 해제.", target: "도착 분포와 도착 조건부 평균" }[stage]}"></svg></div>`).join("")}</div>
+        <div class="field-context-caption"><span class="field-context-marker-row"><b>조건부 평균</b><span><i class="field-marker-source" aria-hidden="true"></i>출발</span><span><i class="field-marker-target" aria-hidden="true"></i>도착</span></span><span class="field-context-marker-row"><span><i class="field-marker-current" aria-hidden="true"></i>현재 위치</span><span><i class="field-marker-component" aria-hidden="true"></i>성분 평균</span></span></div>
+        <div class="field-context-range"><span data-context-range></span><span data-context-outside>범위 밖 점 생략</span></div>
+        <div class="field-route-list" aria-label="성분쌍과 선택한 위치에서의 조건부 확률">${pairOrder.map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
+}
+
 export function createFieldScene(host, controls) {
   host.style.setProperty("--field-heatmap", HEAT_COLOR);
   host.style.setProperty("--field-heatmap-gradient", VARIANCE_GRADIENT);
@@ -247,7 +255,7 @@ export function createFieldScene(host, controls) {
   host.innerHTML = `<div class="field-toolbar"><div class="field-view-controls" role="group" aria-label="분산 지도 표현"><span class="field-view-label">분산지도</span><button type="button" data-field-view="flat" aria-pressed="true">평면</button><button type="button" data-field-view="surface" aria-pressed="false">입체</button><span class="field-view-hint" hidden>높이: 속도 분산 · 드래그로 회전</span></div>
     <div class="field-pin-controls"><span class="field-pin-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span data-pin-status>클릭해 좌표 고정</span></span><button type="button" class="field-unpin" disabled>고정 해제</button></div></div>
     <div class="field-stage" aria-busy="true"><p class="field-loading" role="status">지도를 불러오는 중…</p>
-    <div class="field-body" hidden>
+    <div class="field-body" inert>
       <div class="field-maps">${PRIORS.map(figureMarkup).join("")}</div>
       <div class="field-footer">
         <div class="field-scale" aria-label="분산 색상 범위 0부터 12, 두 prior와 모든 시간에 공통"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${[0, 3, 6, 9, VARIANCE_LIMIT].map(value => `<span style="left:${100 * value / VARIANCE_LIMIT}%">${value}</span>`).join("")}</div></div><span class="field-scale-fixed">고정 범위</span></div>
@@ -262,34 +270,53 @@ export function createFieldScene(host, controls) {
   const find = selector => host.querySelector(selector);
   let mode = "flat", camera = { az: -.72, el: .7 };
   const maps = new Map([...host.querySelectorAll("[data-map]")].map(node => {
-    const view = createSpatialSurface(node.querySelector(".field-surface"), { label: `${NAME[node.dataset.map]} 속도 분산 지도`, onCamera: next => { camera = next; controls.invalidate(); } });
+    const view = createSpatialSurface(node.querySelector(".field-surface"), { label: `${NAME[node.dataset.map]} 속도 분산 지도`, onCamera: next => { camera = next; controls.invalidate(); }, onInvalidate: controls.invalidate });
     view.canvas.setAttribute("role", "group");
     view.canvas.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape");
     view.canvas.setAttribute("aria-label", `${NAME[node.dataset.map]} 속도 분산 지도. 마우스로 위치 이동, 클릭으로 좌표 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 고정 해제.`);
     return [node.dataset.map, { node, view, canvas: view.canvas }];
   }));
+  // Reserve the complete experiment layout before any frame is fetched, so
+  // a deep link below this section cannot move when its data becomes ready.
+  for (const [prior, { node }] of maps) {
+    const pairs = prior === "gaussian" ? [[0, 0], [0, 1]] : [[0, 0], [0, 1], [1, 0], [1, 1]];
+    node.querySelector(".field-components").innerHTML = contextMarkup(prior, pairs);
+  }
   for (const button of host.querySelectorAll("[data-field-view]")) button.addEventListener("click", () => { mode = button.dataset.fieldView; controls.invalidate(); });
-  let current, ready = false, hasContent = false, pendingPoint = null, hoverFrame = 0, announceKeyboard = false;
+  let current, ready = false, pendingPoint = null, hoverFrame = 0, announceKeyboard = false;
   // One lock for the shared coordinate: time, camera, and route focus do not
   // release it. Deliberate selections from other scenes can still update it.
   let pointPinned = false, selectionCanvas = null;
+  const visibleRect = rect => rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+  // A paused page can reveal the lower maps without changing the time. Paint
+  // newly visible subpanels while retaining their existing layout dimensions.
+  const panelObserver = new IntersectionObserver(entries => {
+    if (current && entries.some(entry => entry.isIntersecting)) controls.invalidate();
+  });
+  for (const { node } of maps.values()) for (const selector of [".field-components", ".field-surface"]) panelObserver.observe(node.querySelector(selector));
   let routeSetup = null, hoveredRoute = null, focusedRoute = null;
   const activeRoute = () => hoveredRoute || focusedRoute;
   function setRoute(kind, route) {
     if (kind === "hover") hoveredRoute = route; else focusedRoute = route;
     controls.invalidate();
   }
-  const contextCache = new Map(), contextRenderKeys = new Map();
+  const contextCache = new Map(), endpointImages = new Map(), contextParts = new Map(), contextRenderKeys = new Map();
   function ensureRoutes(setup, index) {
     if (!setup || routeSetup === setup) return;
-    routeSetup = setup; contextCache.clear(); contextRenderKeys.clear();
+    routeSetup = setup; contextCache.clear(); endpointImages.clear(); contextParts.clear(); contextRenderKeys.clear();
     for (const [prior, { node }] of maps) {
       const componentHost = node.querySelector(".field-components");
-      componentHost.innerHTML = `<div class="field-context-title">선택한 위치를 지나는 평균 경로</div>
-        <div class="field-context-stages">${CONTEXT_STAGES.map(stage => `<div class="field-context-stage" data-context-stage="${stage}"><div class="field-context-heading"><strong>${{ source: "출발", current: "현재", target: "도착" }[stage]}</strong><small ${stage === "current" ? "data-context-time" : ""}>${stage === "source" ? "t = 0" : stage === "target" ? "t = 1" : ""}</small></div><svg class="field-context" data-context-plot="${stage}" viewBox="0 0 ${CONTEXT.box} ${CONTEXT.box}" ${stage === "current" ? 'role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"' : 'role="img"'} aria-label="${NAME[prior]} ${{ source: "출발 분포와 출발 조건부 평균", current: "현재 분포와 조건부 평균 경로. 마우스로 위치 이동, 클릭으로 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 해제.", target: "도착 분포와 도착 조건부 평균" }[stage]}"></svg></div>`).join("")}</div>
-        <div class="field-context-caption"><span class="field-context-marker-row"><b>조건부 평균</b><span><i class="field-marker-source" aria-hidden="true"></i>출발</span><span><i class="field-marker-target" aria-hidden="true"></i>도착</span></span><span class="field-context-marker-row"><span><i class="field-marker-current" aria-hidden="true"></i>현재 위치</span><span><i class="field-marker-component" aria-hidden="true"></i>성분 평균</span></span></div>
-        <div class="field-context-range"><span data-context-range></span><span data-context-outside>범위 밖 점 생략</span></div>
-        <div class="field-route-list" aria-label="성분쌍과 선택한 위치에서의 조건부 확률">${index.pair_order[prior].map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
+      componentHost.innerHTML = contextMarkup(prior, index.pair_order[prior]);
+      const parts = {};
+      for (const stage of CONTEXT_STAGES) {
+        const svg = componentHost.querySelector(`[data-context-plot="${stage}"]`), { pad, size, center: mid } = CONTEXT;
+        const clipId = `field-context-${prior}-${stage}`;
+        // Keep static images, axes and component ellipses in persistent SVG
+        // layers. Time/point changes replace only the small route layer.
+        svg.innerHTML = `<defs><clipPath id="${clipId}"><rect x="${pad}" y="${pad}" width="${size}" height="${size}"/></clipPath></defs><image data-density-image x="${pad}" y="${pad}" width="${size}" height="${size}"/><path class="field-mini-axis" d="M${pad} ${mid}H${pad + size}M${mid} ${pad}V${pad + size}"/><rect class="field-mini-frame" x="${pad}" y="${pad}" width="${size}" height="${size}"/><g data-endpoint="${stage}"></g><g data-route-layer></g>${stage === "current" ? '<circle class="field-context-current"/>' : ""}`;
+        parts[stage] = { svg, image: svg.querySelector("[data-density-image]"), components: svg.querySelector("[data-endpoint]"), routes: svg.querySelector("[data-route-layer]"), point: svg.querySelector(".field-context-current"), imageURL: null, componentKey: null };
+      }
+      contextParts.set(prior, parts);
       const currentPlot = componentHost.querySelector('[data-context-plot="current"]');
       bindPointInput(currentPlot, { mode: "flat", dragging: false, hitPoint: event => {
         const matrix = currentPlot.getScreenCTM();
@@ -311,20 +338,23 @@ export function createFieldScene(host, controls) {
   }
   function contextImages(prior, extent) {
     const key = `${prior}/${current.timeIndex}/${extent}`;
-    if (contextCache.has(key)) return contextCache.get(key);
     const { setup, localIndex: index, fieldFrame: frame, time } = current;
     const axis = extent === 4 ? index.axis : Array.from({ length: index.axis.length }, (_, i) => -extent + i * 2 * extent / (index.axis.length - 1));
     const source = setup.priors[prior], target = setup.target;
-    const values = [mixtureDensity(source, axis), extent === 4 ? frame[prior].density : mixtureDensity(currentDistribution(source, target, time), axis), mixtureDensity(target, axis)];
-    const images = values.map(v => densityImage(v, axis.length));
-    if (contextCache.size >= 40) contextCache.delete(contextCache.keys().next().value);
-    contextCache.set(key, images);
-    return images;
+    const sourceKey = `${prior}/${extent}`, targetKey = `target/${extent}`;
+    if (!endpointImages.has(sourceKey)) endpointImages.set(sourceKey, densityImage(mixtureDensity(source, axis), axis.length));
+    if (!endpointImages.has(targetKey)) endpointImages.set(targetKey, densityImage(mixtureDensity(target, axis), axis.length));
+    if (!contextCache.has(key)) {
+      const values = extent === 4 ? frame[prior].density : mixtureDensity(currentDistribution(source, target, time), axis);
+      if (contextCache.size >= 40) contextCache.delete(contextCache.keys().next().value);
+      contextCache.set(key, densityImage(values, axis.length));
+    }
+    return [endpointImages.get(sourceKey), contextCache.get(key), endpointImages.get(targetKey)];
   }
   function updateRoutes(prior, node, details, extent) {
     const active = activeRoute(), selected = active?.prior === prior ? active : null;
     const { setup, localIndex: index, time, point } = current;
-    const plots = Object.fromEntries(CONTEXT_STAGES.map(stage => [stage, node.querySelector(`[data-context-plot="${stage}"]`)]));
+    const parts = contextParts.get(prior), plots = Object.fromEntries(CONTEXT_STAGES.map(stage => [stage, parts[stage].svg]));
     const widths = CONTEXT_STAGES.map(stage => plots[stage].getBoundingClientRect().width);
     if (widths.some(width => width < 1)) return;
     const renderKey = `${current.timeIndex}/${point.ix}/${point.iy}/${extent}/${selected?.key || ""}/${widths.map(width => width.toFixed(2)).join("/")}`;
@@ -332,7 +362,7 @@ export function createFieldScene(host, controls) {
     contextRenderKeys.set(prior, renderKey);
     const units = Object.fromEntries(CONTEXT_STAGES.map((stage, i) => [stage, CONTEXT.box / widths[i]]));
     const xx = index.axis[point.ix], yy = index.axis[point.iy], scale = CONTEXT.size / (2 * extent);
-    const { pad, size, center: mid } = CONTEXT;
+    const { center: mid } = CONTEXT;
     const plotPoint = (x, y) => [mid + x * scale, mid - y * scale];
     const center = plotPoint(xx, yy), images = contextImages(prior, extent);
     const clipId = stage => `field-context-${prior}-${stage}`;
@@ -358,18 +388,20 @@ export function createFieldScene(host, controls) {
       }
     }
     for (const [i, stage] of CONTEXT_STAGES.entries()) {
-      const svg = plots[stage];
-      svg.style.setProperty("--field-context-font-size", `${14 * units[stage]}px`);
-      const clip = `<defs><clipPath id="${clipId(stage)}"><rect x="${pad}" y="${pad}" width="${size}" height="${size}"/></clipPath></defs>`;
-      const background = `<image href="${images[i]}" x="${pad}" y="${pad}" width="${size}" height="${size}"/><path class="field-mini-axis" d="M${pad} ${mid}H${pad + size}M${mid} ${pad}V${pad + size}"/><rect class="field-mini-frame" x="${pad}" y="${pad}" width="${size}" height="${size}"/>`;
-      const components = stage === "source" ? `<g data-endpoint="source">${componentShapes(setup.priors[prior], "S", extent, units.source)}</g>` : stage === "target" ? `<g data-endpoint="target">${componentShapes(setup.target, "T", extent, units.target)}</g>` : "";
-      const currentDot = stage === "current" ? `<circle class="field-context-current" cx="${center[0]}" cy="${center[1]}" r="${3 * units.current}"/>` : "";
-      // Keep the outer SVG stable so its pointer capture and keyboard focus
-      // survive hover updates, route highlighting, time changes, and resizing.
-      svg.innerHTML = `${clip}${background}${components}${routes[stage].join("")}${currentDot}`;
+      const part = parts[stage], componentKey = `${extent}/${widths[i].toFixed(2)}`;
+      if (part.imageURL !== images[i]) { part.image.setAttribute("href", images[i]); part.imageURL = images[i]; }
+      if (part.componentKey !== componentKey) {
+        part.svg.style.setProperty("--field-context-font-size", `${14 * units[stage]}px`);
+        part.components.innerHTML = stage === "source" ? componentShapes(setup.priors[prior], "S", extent, units.source) : stage === "target" ? componentShapes(setup.target, "T", extent, units.target) : "";
+        part.componentKey = componentKey;
+      }
+      part.routes.innerHTML = routes[stage].join("");
+      if (part.point) {
+        part.point.setAttribute("cx", center[0]); part.point.setAttribute("cy", center[1]); part.point.setAttribute("r", 3 * units.current);
+      }
     }
     plots.current.dataset.ix = point.ix; plots.current.dataset.iy = point.iy;
-    node.querySelector("[data-context-time]").textContent = `t = ${num(time, 2)}`;
+    node.querySelector("[data-context-time]").textContent = `t = ${num(time, 4)}`;
     node.querySelector("[data-context-range]").textContent = `축 ±${extent} 고정`;
     node.querySelector("[data-context-range]").title = "모든 분포는 같은 좌표 범위를 사용하며, 현재 분포를 더 크게 표시합니다.";
     const outsideNote = node.querySelector("[data-context-outside]");
@@ -485,12 +517,12 @@ export function createFieldScene(host, controls) {
 
   function render(ctx) {
     current = ctx;
+    if (controls.isVisible?.("field") === false) return;
     const { localIndex: index, fieldFrame: frame, point } = ctx;
     ready = Boolean(index && frame && frame.time_index === ctx.timeIndex);
     find(".field-stage").setAttribute("aria-busy", String(!ready)); find(".field-loading").hidden = ready;
-    find(".field-body").inert = !ready; find(".field-body").hidden = !ready && !hasContent;
+    find(".field-body").inert = !ready;
     if (!ready) { cancelPendingPoint(); find(".field-loading").textContent = ctx.error ? "지도를 불러오지 못했습니다." : "지도를 불러오는 중…"; return; }
-    hasContent = true;
     ensureRoutes(ctx.setup, index);
     const pointIndex = point.iy * index.axis.length + point.ix;
     const details = Object.fromEntries(PRIORS.map(prior => [prior, valuesAt(frame, index, pointIndex, prior)]));
@@ -502,16 +534,21 @@ export function createFieldScene(host, controls) {
     find(".field-body").dataset.view = mode;
     let rulerLength = 0;
     for (const [prior, { node, view }] of maps) {
-      const plane = view.render({ axis: index.axis, values: frame[prior].variance, limit: VARIANCE_LIMIT, kind: "variance", color: HEAT_COLOR, colorStops: VARIANCE_COLOR_STOPS, mode, camera, point });
+      const mapRect = node.querySelector(".field-surface").getBoundingClientRect();
+      const contextVisible = visibleRect(node.querySelector(".field-components").getBoundingClientRect()), mapVisible = visibleRect(mapRect);
+      node.dataset.mapVisible = String(mapVisible); node.dataset.contextVisible = String(contextVisible);
+      const plane = mapVisible ? view.render({ axis: index.axis, values: frame[prior].variance, limit: VARIANCE_LIMIT, kind: "variance", color: HEAT_COLOR, colorStops: VARIANCE_COLOR_STOPS, mode, camera, point, playing: Boolean(ctx.playing) }) : null;
       const active = activeRoute(), activeKey = active?.prior === prior ? active.key : null;
       const activePair = details[prior].pairs.find(pair => pair.key === activeKey);
       node.querySelector(".field-main-route-key").classList.toggle("is-active", Boolean(activePair && plane?.mode === "flat"));
       drawSelectedRoute(plane, point, activePair, index.axis, ctx.time);
       drawVelocities(plane, point, details[prior], index.axis, activeKey);
       drawSelectedRoute(plane, point, activePair, index.axis, ctx.time, true);
-      updateRoutes(prior, node, details[prior], contextExtent);
+      const contextStart = performance.now();
+      if (contextVisible) updateRoutes(prior, node, details[prior], contextExtent);
+      node.dataset.contextMs = (performance.now() - contextStart).toFixed(1);
       node.querySelector("[data-variance]").textContent = num(details[prior].variance);
-      if (plane) rulerLength = plane.side * VECTOR_SCALE / (index.axis.at(-1) - index.axis[0]);
+      rulerLength = flatProjection(mapRect.width, mapRect.height, index.axis).side * VECTOR_SCALE / (index.axis.at(-1) - index.axis[0]);
     }
     find(".field-vector-scale").hidden = mode === "surface";
     find(".field-vector-scale i").style.width = `${rulerLength}px`;
