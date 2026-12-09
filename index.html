@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="Gaussian과 GMM prior에 따른 분포 변화, 국소 속도 분산, 학습 오차를 비교하는 Flow Matching 실험.">
   <title>Prior / Flow — Flow Matching의 prior 비교</title>
-  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=compact-analysis-1">
-  <link rel="stylesheet" href="./web/style.css?v=compact-analysis-1">
-  <link rel="stylesheet" href="./web/field-scene.css?v=compact-analysis-1">
-  <link rel="stylesheet" href="./web/model-scene.css?v=compact-analysis-1">
-  <link rel="stylesheet" href="./web/prior-density.css?v=compact-analysis-1">
-  <link rel="stylesheet" href="./web/spatial-surface.css?v=compact-analysis-1">
-  <script type="module" src="./web/main.js?v=compact-analysis-1"></script>
+  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=horizontal-retrained-2">
+  <link rel="stylesheet" href="./web/style.css?v=horizontal-retrained-2">
+  <link rel="stylesheet" href="./web/field-scene.css?v=horizontal-retrained-2">
+  <link rel="stylesheet" href="./web/model-scene.css?v=horizontal-retrained-2">
+  <link rel="stylesheet" href="./web/prior-density.css?v=horizontal-retrained-2">
+  <link rel="stylesheet" href="./web/spatial-surface.css?v=horizontal-retrained-2">
+  <script type="module" src="./web/main.js?v=horizontal-retrained-2"></script>
 </head>
 <body>
   <a class="skip-link" href="#priors">실험으로 이동</a>
@@ -72,22 +72,21 @@
     </section>
     <section class="experiment container" id="results" aria-labelledby="results-title">
       <div class="section-heading"><h2 id="results-title">실험 결과</h2></div>
-      <div class="result-lead"><strong>분산이 낮아져도 학습 오차가 낮아지는 것은 아니다.</strong><p>세 target 모두 GMM prior의 평균 속도 분산은 더 낮았지만, CFM의 평균 예측 오차는 더 컸다.</p></div>
+      <div class="result-lead"><strong>분산과 학습 오차는 같은 방향으로 움직이지 않을 수 있다.</strong><p>세 target 중 3개에서 GMM prior의 평균 분산이 더 낮았고, 3개에서 CFM 오차가 더 컸다.</p></div>
       <p class="result-key"><span><i class="series-dot graphite"></i>Gaussian</span><span aria-hidden="true">→</span><span><i class="series-dot olive"></i>GMM</span><span class="result-key-note">각 셀은 두 prior의 비교</span></p>
       <div class="result-table-wrap" role="region" aria-label="세 target의 실험 결과 비교" tabindex="0">
         <table class="result-table">
           <thead><tr><th scope="col">Target</th><th scope="col">평균 분산</th><th scope="col">CFM 평균 오차</th><th scope="col">CFM 겹침</th><th scope="col">Oracle 겹침</th></tr></thead>
           <tbody>
-            <tr><th scope="row">GMM-2</th><td><span class="result-pair"><span>3.933</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.908</strong></span><small class="result-delta">−0.7%</small></td><td><span class="result-pair"><span>0.0198</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0228</strong></span><small class="result-delta">+15.4%</small></td><td><span class="result-pair"><span>7.2%</span><span class="result-arrow" aria-hidden="true">→</span><strong>9.1%</strong></span></td><td><span class="result-pair"><span>21.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>10.9%</strong></span></td></tr>
-            <tr><th scope="row">GMM-3</th><td><span class="result-pair"><span>4.133</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.995</strong></span><small class="result-delta">−3.3%</small></td><td><span class="result-pair"><span>0.0519</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0672</strong></span><small class="result-delta">+29.5%</small></td><td><span class="result-pair"><span>29.3%</span><span class="result-arrow" aria-hidden="true">→</span><strong>29.9%</strong></span></td><td><span class="result-pair"><span>33.4%</span><span class="result-arrow" aria-hidden="true">→</span><strong>29.6%</strong></span></td></tr>
-            <tr><th scope="row">GMM-4</th><td><span class="result-pair"><span>4.243</span><span class="result-arrow" aria-hidden="true">→</span><strong>4.088</strong></span><small class="result-delta">−3.7%</small></td><td><span class="result-pair"><span>0.0620</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0819</strong></span><small class="result-delta">+32.1%</small></td><td><span class="result-pair"><span>23.1%</span><span class="result-arrow" aria-hidden="true">→</span><strong>27.6%</strong></span></td><td><span class="result-pair"><span>30.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>27.5%</strong></span></td></tr>
-          </tbody>
+<tr><th scope="row">GMM-2</th><td><span class="result-pair"><span>3.948</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.759</strong></span><small class="result-delta">-4.8%</small></td><td><span class="result-pair"><span>0.0296</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0570</strong></span><small class="result-delta">+92.6%</small></td><td><span class="result-pair"><span>30.8%</span><span class="result-arrow" aria-hidden="true">→</span><strong>27.6%</strong></span></td><td><span class="result-pair"><span>30.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>30.8%</strong></span></td></tr>
+<tr><th scope="row">GMM-3</th><td><span class="result-pair"><span>4.134</span><span class="result-arrow" aria-hidden="true">→</span><strong>3.980</strong></span><small class="result-delta">-3.7%</small></td><td><span class="result-pair"><span>0.0537</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0806</strong></span><small class="result-delta">+50.1%</small></td><td><span class="result-pair"><span>33.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>28.1%</strong></span></td><td><span class="result-pair"><span>34.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>29.5%</strong></span></td></tr>
+<tr><th scope="row">GMM-4</th><td><span class="result-pair"><span>4.240</span><span class="result-arrow" aria-hidden="true">→</span><strong>4.113</strong></span><small class="result-delta">-3.0%</small></td><td><span class="result-pair"><span>0.0550</span><span class="result-arrow" aria-hidden="true">→</span><strong>0.0742</strong></span><small class="result-delta">+34.9%</small></td><td><span class="result-pair"><span>25.7%</span><span class="result-arrow" aria-hidden="true">→</span><strong>24.6%</strong></span></td><td><span class="result-pair"><span>26.5%</span><span class="result-arrow" aria-hidden="true">→</span><strong>25.5%</strong></span></td></tr>
+</tbody>
         </table>
       </div>
       <p class="result-footnote">분산·오차: held-out 21개 시점 평균 · 겹침: 양 끝을 제외한 19개 시점의 공간 겹침 평균 (독립 기준 약 20%).</p>
       <div class="result-insights">
-        <div><h3>겹침은 target에 따라 다르다.</h3><p>GMM-2에서는 CFM의 높은 분산과 높은 오차가 잘 겹치지 않았지만, GMM-3·4에서는 독립 기준인 20%를 넘었다.</p></div>
-        <div><h3>분산만으로 오차를 설명할 수 없다.</h3><p>정확한 평균 속도로 학습한 Oracle에서도 높은 겹침이 나타났다. 속도장의 복잡성 등 다른 요인도 고려해야 한다.</p></div>
+<div><h3>분산과 오차의 겹침</h3><p>CFM의 시간 평균 겹침 비율은 여섯 조합에서 24.6~33.5%였다. 독립 기준은 약 20%다.</p></div><div><h3>Oracle 비교</h3><p>정확한 평균 속도를 정답으로 학습한 Oracle의 겹침은 25.5~34.7%였다. 분산과 오차의 관계는 학습 방식에 따라 함께 살펴봐야 한다.</p></div>
       </div>
       <p class="result-footnote">세 target과 모델별 세 seed에서 관찰한 결과이며, 모든 prior에 대한 일반적 결론은 아니다. <a href="https://github.com/yejune-ko/flow-matching-priors#실험-설계" target="_blank" rel="noopener noreferrer">실험 설계 및 데이터</a></p>
     </section>
