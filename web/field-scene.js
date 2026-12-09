@@ -1,5 +1,5 @@
-import { createSpatialSurface } from "./spatial-surface.js?v=readable-pin-1";
-import { COLORS, FONT_FAMILY } from "./theme.js?v=readable-pin-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=context-focus-2";
+import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=context-focus-2";
 
 const PRIORS = ["gaussian", "gmm"];
 const NAME = { gaussian: "Gaussian", gmm: "GMM" };
@@ -11,7 +11,8 @@ const VARIANCE_LIMIT = 12;
 // One fixed spatial display multiplier for the raw conditional velocities.
 // Posterior changes opacity/width only, never the vector direction or length.
 const VECTOR_SCALE = .85;
-const CONTEXT = { size: 120, pad: 4, center: 64, offsets: [0, 140, 280], width: 408, height: 132 };
+const CONTEXT = { size: 240, pad: 8, center: 128, box: 256 };
+const CONTEXT_STAGES = ["source", "current", "target"];
 const num = (value, digits = 3) => (Math.abs(value) < .5 * 10 ** -digits ? 0 : value).toFixed(digits).replace(/^-/, "−");
 
 function figureMarkup(prior) {
@@ -79,22 +80,54 @@ function densityImage(values, n) {
   output.drawImage(canvas, .5, .5, n - 1, n - 1, 0, 0, 256, 256);
   return cropped.toDataURL();
 }
-function componentShapes(distribution, prefix, extent, offset) {
-  const scale = CONTEXT.size / (2 * extent), px = x => offset + CONTEXT.center + x * scale, py = y => CONTEXT.center - y * scale;
+function componentShapes(distribution, prefix, extent, unitsPerPixel) {
+  const scale = CONTEXT.size / (2 * extent), px = x => CONTEXT.center + x * scale, py = y => CONTEXT.center - y * scale;
   return distribution.means.map((mean, component) => {
     const cov = distribution.covariances[component], a = cov[0][0], b = cov[0][1], d = cov[1][1];
     const discriminant = Math.hypot(a - d, 2 * b), angle = -.5 * Math.atan2(2 * b, a - d) * 180 / Math.PI;
     const rx = Math.sqrt(Math.max(0, (a + d + discriminant) / 2)) * scale;
     const ry = Math.sqrt(Math.max(0, (a + d - discriminant) / 2)) * scale;
-    const cx = px(mean[0]), cy = py(mean[1]);
-    return `<g data-component="${component}"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${angle} ${cx} ${cy})"/><path class="field-component-center" d="M${cx-3.2} ${cy-3.2}L${cx+3.2} ${cy+3.2}M${cx-3.2} ${cy+3.2}L${cx+3.2} ${cy-3.2}"/><text x="${cx + 7}" y="${cy - 8}">${prefix}${component + 1}</text></g>`;
+    const cx = px(mean[0]), cy = py(mean[1]), cross = 2.6 * unitsPerPixel;
+    return `<g data-component="${component}"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" transform="rotate(${angle} ${cx} ${cy})"/><path class="field-component-center" d="M${cx-cross} ${cy-cross}L${cx+cross} ${cy+cross}M${cx-cross} ${cy+cross}L${cx+cross} ${cy-cross}"/><text x="${cx + 5 * unitsPerPixel}" y="${cy - 7 * unitsPerPixel}">${prefix}${component + 1}</text></g>`;
   }).join("");
+}
+
+function clipContextSegment(start, end) {
+  const lo = CONTEXT.pad, hi = lo + CONTEXT.size, dx = end[0] - start[0], dy = end[1] - start[1];
+  let enter = 0, exit = 1;
+  for (const [p, q] of [[-dx, start[0] - lo], [dx, hi - start[0]], [-dy, start[1] - lo], [dy, hi - start[1]]]) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return null; continue; }
+    const ratio = q / p;
+    if (p < 0) enter = Math.max(enter, ratio); else exit = Math.min(exit, ratio);
+    if (enter > exit) return null;
+  }
+  return { start: [start[0] + enter * dx, start[1] + enter * dy], end: [start[0] + exit * dx, start[1] + exit * dy], enter, exit };
+}
+
+function contextArrow(start, end, unitsPerPixel, targetOutside, radius) {
+  const clipped = clipContextSegment(start, end);
+  if (!clipped) return "";
+  const [sx, sy] = clipped.start, [ex, ey] = clipped.end;
+  const dx = end[0] - start[0], dy = end[1] - start[1], length = Math.hypot(dx, dy);
+  if (length < 1e-10) return "";
+  const ux = dx / length, uy = dy / length, visibleLength = Math.hypot(ex - sx, ey - sy);
+  let path = visibleLength > .3 * unitsPerPixel ? `M${sx} ${sy}L${ex} ${ey}` : "";
+  const inset = targetOutside ? Math.min(4 * unitsPerPixel, visibleLength / 3) : (radius + 3) * unitsPerPixel;
+  for (const distance of targetOutside ? [0, 8 * unitsPerPixel] : [0]) {
+    const room = visibleLength - inset - distance;
+    if (room < .5 * unitsPerPixel) continue;
+    const head = Math.min(10 * unitsPerPixel, room * .65), tx = ex - ux * (inset + distance), ty = ey - uy * (inset + distance);
+    path += `M${tx - ux * head - uy * head * .48} ${ty - uy * head + ux * head * .48}L${tx} ${ty}L${tx - ux * head + uy * head * .48} ${ty - uy * head - ux * head * .48}`;
+  }
+  // A route touching only the boundary has zero visible length: leave the
+  // current point and outside-range note, rather than inventing a shaft.
+  return path;
 }
 
 function routeMarkup(source, target) {
   const color = PAIR_COLORS[source]?.[target] || COLORS.gmm;
   return `<button type="button" class="field-route" data-route="${source}-${target}" data-source="${source}" data-target="${target}" style="--route-color:${color}" aria-label="Source ${source + 1}에서 Target ${target + 1}로 연결되는 조건부 속도 강조">
-    <i class="field-route-swatch" aria-hidden="true"></i><span>S${source + 1}<span aria-hidden="true"> → </span>T${target + 1}</span><span class="field-route-weight" aria-live="off">—</span></button>`;
+    <i class="field-route-swatch" aria-hidden="true"></i><span>S${source + 1}<span aria-hidden="true">→</span>T${target + 1}</span><span class="field-route-weight" aria-live="off">—</span></button>`;
 }
 
 function arrow(plane, x0, y0, x1, y1, color, width, dashed = false) {
@@ -208,8 +241,9 @@ function drawSelectedRoute(plane, point, pair, axis, time, markers = false) {
 
 export function createFieldScene(host, controls) {
   host.style.setProperty("--field-heatmap", HEAT_COLOR);
+  host.style.setProperty("--field-heatmap-gradient", VARIANCE_GRADIENT);
   host.dataset.pointPinned = "false";
-  host.innerHTML = `<div class="field-toolbar"><div class="field-view-controls" role="group" aria-label="분산 지도 표현"><button type="button" data-field-view="flat" aria-pressed="true">평면</button><button type="button" data-field-view="surface" aria-pressed="false">입체</button><span class="field-view-hint" hidden>높이: 속도 분산 · 드래그로 회전</span></div>
+  host.innerHTML = `<div class="field-toolbar"><div class="field-view-controls" role="group" aria-label="분산 지도 표현"><span class="field-view-label">분산지도</span><button type="button" data-field-view="flat" aria-pressed="true">평면</button><button type="button" data-field-view="surface" aria-pressed="false">입체</button><span class="field-view-hint" hidden>높이: 속도 분산 · 드래그로 회전</span></div>
     <div class="field-pin-controls"><span class="field-pin-status" role="status" aria-live="polite"><i aria-hidden="true"></i><span data-pin-status>클릭해 좌표 고정</span></span><button type="button" class="field-unpin" disabled>고정 해제</button></div></div>
     <div class="field-stage" aria-busy="true"><p class="field-loading" role="status">지도를 불러오는 중…</p>
     <div class="field-body" hidden>
@@ -251,11 +285,20 @@ export function createFieldScene(host, controls) {
     for (const [prior, { node }] of maps) {
       const componentHost = node.querySelector(".field-components");
       componentHost.innerHTML = `<div class="field-context-title">선택한 위치를 지나는 평균 경로</div>
-        <div class="field-context-headings"><span>출발 <small>t = 0</small></span><span class="field-context-now">현재 <small data-context-time></small></span><span>도착 <small>t = 1</small></span></div>
-        <svg class="field-context" viewBox="0 0 ${CONTEXT.width} ${CONTEXT.height}" role="img" aria-label="출발과 도착 분포, 그리고 현재 좌표계에서 조건부 평균 출발점과 도착점을 연결한 경로"></svg>
+        <div class="field-context-stages">${CONTEXT_STAGES.map(stage => `<div class="field-context-stage" data-context-stage="${stage}"><div class="field-context-heading"><strong>${{ source: "출발", current: "현재", target: "도착" }[stage]}</strong><small ${stage === "current" ? "data-context-time" : ""}>${stage === "source" ? "t = 0" : stage === "target" ? "t = 1" : ""}</small></div><svg class="field-context" data-context-plot="${stage}" viewBox="0 0 ${CONTEXT.box} ${CONTEXT.box}" ${stage === "current" ? 'role="group" tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Escape"' : 'role="img"'} aria-label="${NAME[prior]} ${{ source: "출발 분포와 출발 조건부 평균", current: "현재 분포와 조건부 평균 경로. 마우스로 위치 이동, 클릭으로 고정. 방향키로 이동, Enter 또는 Space로 고정 전환, Escape로 해제.", target: "도착 분포와 도착 조건부 평균" }[stage]}"></svg></div>`).join("")}</div>
         <div class="field-context-caption"><span class="field-context-marker-row"><b>조건부 평균</b><span><i class="field-marker-source" aria-hidden="true"></i>출발</span><span><i class="field-marker-target" aria-hidden="true"></i>도착</span></span><span class="field-context-marker-row"><span><i class="field-marker-current" aria-hidden="true"></i>현재 위치</span><span><i class="field-marker-component" aria-hidden="true"></i>성분 평균</span></span></div>
         <div class="field-context-range"><span data-context-range></span><span data-context-outside>범위 밖 점 생략</span></div>
-        <div class="field-route-heading"><span>성분 연결</span><span title="선택한 위치에서 성분쌍의 조건부 확률 (posterior)">확률</span></div><div class="field-route-list" aria-label="조건부 속도의 성분 연결">${index.pair_order[prior].map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
+        <div class="field-route-list" aria-label="성분쌍과 선택한 위치에서의 조건부 확률">${index.pair_order[prior].map(([source, target]) => routeMarkup(source, target)).join("")}</div>`;
+      const currentPlot = componentHost.querySelector('[data-context-plot="current"]');
+      bindPointInput(currentPlot, { mode: "flat", dragging: false, hitPoint: event => {
+        const matrix = currentPlot.getScreenCTM();
+        if (!matrix || !current?.localIndex) return null;
+        const cursor = currentPlot.createSVGPoint(); cursor.x = event.clientX; cursor.y = event.clientY;
+        const point = cursor.matrixTransform(matrix.inverse()), { pad, size } = CONTEXT;
+        if (point.x < pad || point.x > pad + size || point.y < pad || point.y > pad + size) return null;
+        const last = current.localIndex.axis.length - 1;
+        return { ix: Math.round((point.x - pad) / size * last), iy: Math.round((pad + size - point.y) / size * last) };
+      } });
       for (const button of componentHost.querySelectorAll("[data-route]")) {
         const route = { prior, key: button.dataset.route, source: Number(button.dataset.source), target: Number(button.dataset.target) };
         button.addEventListener("pointerenter", () => setRoute("hover", route));
@@ -280,49 +323,54 @@ export function createFieldScene(host, controls) {
   function updateRoutes(prior, node, details, extent) {
     const active = activeRoute(), selected = active?.prior === prior ? active : null;
     const { setup, localIndex: index, time, point } = current;
-    const renderKey = `${current.timeIndex}/${point.ix}/${point.iy}/${extent}/${selected?.key || ""}`;
+    const plots = Object.fromEntries(CONTEXT_STAGES.map(stage => [stage, node.querySelector(`[data-context-plot="${stage}"]`)]));
+    const widths = CONTEXT_STAGES.map(stage => plots[stage].getBoundingClientRect().width);
+    if (widths.some(width => width < 1)) return;
+    const renderKey = `${current.timeIndex}/${point.ix}/${point.iy}/${extent}/${selected?.key || ""}/${widths.map(width => width.toFixed(2)).join("/")}`;
     if (contextRenderKeys.get(prior) === renderKey) return;
     contextRenderKeys.set(prior, renderKey);
+    const units = Object.fromEntries(CONTEXT_STAGES.map((stage, i) => [stage, CONTEXT.box / widths[i]]));
     const xx = index.axis[point.ix], yy = index.axis[point.iy], scale = CONTEXT.size / (2 * extent);
-    const { pad, size, center: mid, offsets } = CONTEXT, [sourceOffset, currentOffset, targetOffset] = offsets;
-    const plotPoint = (offset, x, y) => [offset + mid + x * scale, mid - y * scale];
-    const center = plotPoint(currentOffset, xx, yy), images = contextImages(prior, extent);
-    const clipId = offset => `field-context-${prior}-${offset}`;
-    const clips = `<defs>${offsets.map(offset => `<clipPath id="${clipId(offset)}"><rect x="${offset + pad}" y="${pad}" width="${size}" height="${size}"/></clipPath>`).join("")}</defs>`;
+    const { pad, size, center: mid } = CONTEXT;
+    const plotPoint = (x, y) => [mid + x * scale, mid - y * scale];
+    const center = plotPoint(xx, yy), images = contextImages(prior, extent);
+    const clipId = stage => `field-context-${prior}-${stage}`;
+    const routes = { source: [], current: [], target: [] };
     let outside = false;
-    const backgrounds = offsets.map((offset, i) => `<image href="${images[i]}" x="${offset + pad}" y="${pad}" width="${size}" height="${size}"/><path class="field-mini-axis" d="M${offset + pad} ${mid}H${offset + pad + size}M${offset + mid} ${pad}V${pad + size}"/><rect class="field-mini-frame" x="${offset + pad}" y="${pad}" width="${size}" height="${size}"/>`).join("");
-    const routeLines = [...details.pairs].sort((a, b) => (a.key === selected?.key) - (b.key === selected?.key) || a.weight - b.weight).map(pair => {
+    for (const pair of [...details.pairs].sort((a, b) => (a.key === selected?.key) - (b.key === selected?.key) || a.weight - b.weight)) {
+      // These are conditional endpoint means, not the mixture component means.
       const x0 = xx - time * pair.velocity[0], y0 = yy - time * pair.velocity[1];
       const x1 = xx + (1 - time) * pair.velocity[0], y1 = yy + (1 - time) * pair.velocity[1];
-      const sourceDot = plotPoint(sourceOffset, x0, y0), targetDot = plotPoint(targetOffset, x1, y1);
-      const start = plotPoint(currentOffset, x0, y0), end = plotPoint(currentOffset, x1, y1);
-      const highlighted = selected?.key === pair.key, opacity = selected ? (highlighted ? 1 : .12) : .34 + .56 * Math.sqrt(pair.weight);
-      const width = highlighted ? 3 : 1.1 + 1.6 * pair.weight;
-      const dx = end[0] - start[0], dy = end[1] - start[1], length = Math.hypot(dx, dy);
-      const ux = length > 0 ? dx / length : 0, uy = length > 0 ? dy / length : 0, head = Math.min(6, length * .24);
-      const headPath = length > .5 ? `M${end[0] - ux * head - uy * head * .5} ${end[1] - uy * head + ux * head * .5}L${end[0]} ${end[1]}L${end[0] - ux * head + uy * head * .5} ${end[1] - uy * head - ux * head * .5}` : "";
-      const radius = highlighted ? 5.2 : 3.8;
+      const start = plotPoint(x0, y0), end = plotPoint(x1, y1);
+      const highlighted = selected?.key === pair.key, opacity = selected ? (highlighted ? 1 : .12) : .5 + .45 * Math.sqrt(pair.weight);
+      const width = 2.2 + 1.5 * pair.weight + (highlighted ? .6 : 0), radius = highlighted ? 2.7 : 2.3;
       const sourceOutside = Math.abs(x0) > extent || Math.abs(y0) > extent;
       const targetOutside = Math.abs(x1) > extent || Math.abs(y1) > extent;
       if ((sourceOutside || targetOutside) && (!selected || highlighted)) outside = true;
-      return `<g class="field-context-route" data-context-route="${pair.key}" style="--route-color:${pair.color};opacity:${opacity}">
-        <g clip-path="url(#${clipId(currentOffset)})">
-          <path class="field-context-path-halo" d="M${start[0]} ${start[1]}L${center[0]} ${center[1]}L${end[0]} ${end[1]}${headPath}" style="stroke-width:${width + 2.5}"/>
-          <path d="M${start[0]} ${start[1]}L${center[0]} ${center[1]}L${end[0]} ${end[1]}${headPath}" style="stroke-width:${width}"/>
-          ${sourceOutside ? "" : `<circle class="field-context-source" cx="${start[0]}" cy="${start[1]}" r="${radius}"/>`}
-          ${targetOutside ? "" : `<circle cx="${end[0]}" cy="${end[1]}" r="${radius}"/>`}
-        </g>
-        <g clip-path="url(#${clipId(sourceOffset)})">${sourceOutside ? "" : `<circle class="field-context-source" cx="${sourceDot[0]}" cy="${sourceDot[1]}" r="${radius}"/>`}</g>
-        <g clip-path="url(#${clipId(targetOffset)})">${targetOutside ? "" : `<circle cx="${targetDot[0]}" cy="${targetDot[1]}" r="${radius}"/>`}</g>
-      </g>`;
-    }).join("");
-    // These chevrons indicate temporal stage order only. Every geometric path
-    // is entirely inside the middle panel's one common spatial coordinate frame.
-    const chevrons = '<path class="field-stage-chevron" d="m132 59 4 5-4 5"/><path class="field-stage-chevron" d="m272 59 4 5-4 5"/>';
-    node.querySelector(".field-context").innerHTML = `${clips}${backgrounds}${chevrons}<g data-endpoint="source">${componentShapes(setup.priors[prior], "S", extent, sourceOffset)}</g><g data-endpoint="target">${componentShapes(setup.target, "T", extent, targetOffset)}</g>${routeLines}<circle class="field-context-current" cx="${center[0]}" cy="${center[1]}" r="5"/>`;
+      for (const stage of CONTEXT_STAGES) {
+        const startDot = !sourceOutside && stage !== "target" ? `<circle class="field-context-source" data-conditional-endpoint="source" cx="${start[0]}" cy="${start[1]}" r="${radius * units[stage]}"/>` : "";
+        const endDot = !targetOutside && stage !== "source" ? `<circle data-conditional-endpoint="target" cx="${end[0]}" cy="${end[1]}" r="${radius * units[stage]}"/>` : "";
+        // A spatial path is drawn only in the current panel's one coordinate
+        // frame. Reference panels intentionally use smaller pixel scales.
+        const path = stage === "current" ? contextArrow(start, end, units.current, targetOutside, radius) : "";
+        routes[stage].push(`<g class="field-context-route" data-context-route="${pair.key}" clip-path="url(#${clipId(stage)})" style="--route-color:${pair.color};opacity:${opacity}">${path ? `<path class="field-context-path-halo" d="${path}" style="stroke-width:${width + 2.6}"/><path d="${path}" style="stroke-width:${width}"/>` : ""}${startDot}${endDot}</g>`);
+      }
+    }
+    for (const [i, stage] of CONTEXT_STAGES.entries()) {
+      const svg = plots[stage];
+      svg.style.setProperty("--field-context-font-size", `${14 * units[stage]}px`);
+      const clip = `<defs><clipPath id="${clipId(stage)}"><rect x="${pad}" y="${pad}" width="${size}" height="${size}"/></clipPath></defs>`;
+      const background = `<image href="${images[i]}" x="${pad}" y="${pad}" width="${size}" height="${size}"/><path class="field-mini-axis" d="M${pad} ${mid}H${pad + size}M${mid} ${pad}V${pad + size}"/><rect class="field-mini-frame" x="${pad}" y="${pad}" width="${size}" height="${size}"/>`;
+      const components = stage === "source" ? `<g data-endpoint="source">${componentShapes(setup.priors[prior], "S", extent, units.source)}</g>` : stage === "target" ? `<g data-endpoint="target">${componentShapes(setup.target, "T", extent, units.target)}</g>` : "";
+      const currentDot = stage === "current" ? `<circle class="field-context-current" cx="${center[0]}" cy="${center[1]}" r="${3 * units.current}"/>` : "";
+      // Keep the outer SVG stable so its pointer capture and keyboard focus
+      // survive hover updates, route highlighting, time changes, and resizing.
+      svg.innerHTML = `${clip}${background}${components}${routes[stage].join("")}${currentDot}`;
+    }
+    plots.current.dataset.ix = point.ix; plots.current.dataset.iy = point.iy;
     node.querySelector("[data-context-time]").textContent = `t = ${num(time, 2)}`;
     node.querySelector("[data-context-range]").textContent = `축 ±${extent} 고정`;
-    node.querySelector("[data-context-range]").title = "모든 분포는 동일한 고정 좌표 범위를 사용합니다.";
+    node.querySelector("[data-context-range]").title = "모든 분포는 같은 좌표 범위를 사용하며, 현재 분포를 더 크게 표시합니다.";
     const outsideNote = node.querySelector("[data-context-outside]");
     outsideNote.style.visibility = outside ? "visible" : "hidden";
     outsideNote.title = "범위 밖 조건부 평균은 점을 옮기지 않고 생략하며, 경로는 경계에서 자릅니다.";
@@ -380,7 +428,7 @@ export function createFieldScene(host, controls) {
   }
 
   const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
-  for (const { canvas, view } of maps.values()) {
+  function bindPointInput(canvas, view) {
     let touchPointer = null;
     canvas.addEventListener("pointermove", event => {
       if (view.dragging || (view.mode === "surface" && event.buttons) || (event.pointerType === "touch" && touchPointer !== event.pointerId)) return;
@@ -432,6 +480,7 @@ export function createFieldScene(host, controls) {
       controls.setPoint(next);
     });
   }
+  for (const { canvas, view } of maps.values()) bindPointInput(canvas, view);
 
   function render(ctx) {
     current = ctx;
@@ -452,9 +501,7 @@ export function createFieldScene(host, controls) {
     find(".field-body").dataset.view = mode;
     let rulerLength = 0;
     for (const [prior, { node, view }] of maps) {
-      const contextWidth = node.querySelector(".field-context").getBoundingClientRect().width;
-      if (contextWidth) node.style.setProperty("--field-context-font-size", `${14 * CONTEXT.width / contextWidth}px`);
-      const plane = view.render({ axis: index.axis, values: frame[prior].variance, limit: VARIANCE_LIMIT, kind: "variance", color: HEAT_COLOR, mode, camera, point });
+      const plane = view.render({ axis: index.axis, values: frame[prior].variance, limit: VARIANCE_LIMIT, kind: "variance", color: HEAT_COLOR, colorStops: VARIANCE_COLOR_STOPS, mode, camera, point });
       const active = activeRoute(), activeKey = active?.prior === prior ? active.key : null;
       const activePair = details[prior].pairs.find(pair => pair.key === activeKey);
       node.querySelector(".field-main-route-key").classList.toggle("is-active", Boolean(activePair && plane?.mode === "flat"));

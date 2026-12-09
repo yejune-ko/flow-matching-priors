@@ -5,3 +5,11 @@ export const COLORS = Object.freeze({
 });
 
 export const FONT_FAMILY = '"Noto Sans KR", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+// Shared by the variance texture and its legend; positions are fractions of
+// the fixed 0–12 scale, never normalized to the current frame's maximum.
+export const VARIANCE_COLOR_STOPS = Object.freeze([
+  [0, "#fffdf7"], [.2, "#fff4d0"], [.33, "#f5b026"],
+  [.45, "#d35b05"], [.75, "#8c2b05"], [1, "#471306"],
+].map(stop => Object.freeze(stop)));
+export const VARIANCE_GRADIENT = `linear-gradient(90deg, ${VARIANCE_COLOR_STOPS.map(([position, color]) => `${color} ${position * 100}%`).join(", ")})`;

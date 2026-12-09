@@ -1,7 +1,7 @@
-import { drawHero } from "./hero.js?v=readable-pin-1";
-import { createPriorView } from "./prior-density.js?v=readable-pin-1";
-import { createFieldScene } from "./field-scene.js?v=readable-pin-1";
-import { createModelScene } from "./model-scene.js?v=readable-pin-1";
+import { drawHero } from "./hero.js?v=context-focus-2";
+import { createPriorView } from "./prior-density.js?v=context-focus-2";
+import { createFieldScene } from "./field-scene.js?v=context-focus-2";
+import { createModelScene } from "./model-scene.js?v=context-focus-2";
 
 const byId = id => document.getElementById(id);
 const state = {

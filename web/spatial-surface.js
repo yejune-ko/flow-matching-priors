@@ -1,5 +1,5 @@
-import { COLORS, FONT_FAMILY } from "./theme.js?v=readable-pin-1";
-import { createCanvasSurface } from "./canvas-surface.js?v=readable-pin-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=context-focus-2";
+import { createCanvasSurface } from "./canvas-surface.js?v=context-focus-2";
 
 const preparedFields = new WeakMap();
 const DEFAULT_CAMERA = { az: -.72, el: .7 };
@@ -32,6 +32,9 @@ function makeTexture(spec) {
   const white = rgb(COLORS.paper), end = rgb(spec.color || "#626d7c");
   const support = rgb(COLORS.support), highV = rgb(COLORS.highVariance), highE = rgb(COLORS.highError), overlap = rgb(COLORS.overlap);
   const analysis = spec.analysis, isOverlap = spec.kind === "overlap";
+  const stops = spec.kind === "variance" && spec.colorStops?.length >= 2
+    ? spec.colorStops.map(([position, color]) => [position, rgb(color)]) : null;
+  const contourColor = stops ? stops.at(-1)[1] : end;
   for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
     const u = (col + .5) / size, v = 1 - (row + .5) / size, offset = 4 * (row * size + col);
     const value = sampleWithGradient(spec.values, n, u, v);
@@ -47,12 +50,18 @@ function makeTexture(spec) {
       if ((col + row) % 10 < 1.3) color = color.map(c => c + (255 - c) * .46 * av * ae);
     } else {
       const t = clamp(value.value / spec.limit);
-      color = white.map((c, k) => c + (end[k] - c) * t);
+      if (stops) {
+        let segment = 0;
+        while (segment < stops.length - 2 && t > stops[segment + 1][0]) segment++;
+        const [a, low] = stops[segment], [b, high] = stops[segment + 1];
+        const fraction = clamp((t - a) / (b - a));
+        color = low.map((c, k) => c + (high[k] - c) * fraction);
+      } else color = white.map((c, k) => c + (end[k] - c) * t);
       // Fine isolines turn the smooth heatmap into a readable topographic map.
       const level = Math.round(value.value / 2) * 2;
       const distance = Math.abs(value.value - level), edge = Math.max(.006, value.gradient / size * .65);
       const line = value.gradient > 1e-8 && level > 0 && level < spec.limit ? 1 - smooth(edge * .15, edge, distance) : 0;
-      color = color.map((c, k) => c + (end[k] - c) * line * .30);
+      color = color.map((c, k) => c + (contourColor[k] - c) * line * .30);
     }
     pixels.data[offset] = color[0]; pixels.data[offset + 1] = color[1]; pixels.data[offset + 2] = color[2]; pixels.data[offset + 3] = Math.round(alpha * 255);
   }
@@ -85,7 +94,8 @@ function prepare(spec) {
   const key = spec.kind === "overlap" ? spec.analysis : spec.values;
   let styles = preparedFields.get(key);
   if (!styles) { styles = new Map(); preparedFields.set(key, styles); }
-  const style = [spec.kind, spec.limit, spec.color].join("/");
+  const palette = spec.kind === "variance" && spec.colorStops ? spec.colorStops.map(stop => stop.join(":")).join(",") : "";
+  const style = [spec.kind, spec.limit, spec.color, palette].join("/");
   if (!styles.has(style)) styles.set(style, { texture: makeTexture(spec), mesh: null });
   const data = styles.get(style);
   if (spec.mode === "surface" && !data.mesh) data.mesh = makeMesh(spec);

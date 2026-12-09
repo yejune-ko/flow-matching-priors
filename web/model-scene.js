@@ -1,5 +1,5 @@
-import { COLORS } from "./theme.js?v=readable-pin-1";
-import { createSpatialSurface } from "./spatial-surface.js?v=readable-pin-1";
+import { COLORS } from "./theme.js?v=context-focus-2";
+import { createSpatialSurface } from "./spatial-surface.js?v=context-focus-2";
 
 const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
 const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
