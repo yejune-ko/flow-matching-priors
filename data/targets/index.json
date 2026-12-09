@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "default": "bimodal",
+  "scales": {
+    "density_max": 0.31464015267262313
+  },
+  "targets": [
+    {
+      "id": "bimodal",
+      "label": "두 모드",
+      "components": 2,
+      "setup": "../prior_comparison/setup.json",
+      "playback": "../playback/index.json.gz",
+      "variance_limit": 12,
+      "time_count": 401,
+      "bootstrap_bytes": 208373,
+      "initial_error_bytes": 190113,
+      "variance_color_scale": "linear"
+    },
+    {
+      "id": "asymmetric3",
+      "label": "비대칭 3",
+      "components": 3,
+      "setup": "asymmetric3/prior_comparison/setup.json",
+      "playback": "asymmetric3/playback/index.transport.json",
+      "variance_limit": 40,
+      "time_count": 401,
+      "bootstrap_bytes": 337103,
+      "initial_error_bytes": 164488,
+      "variance_color_scale": "sqrt"
+    },
+    {
+      "id": "asymmetric4",
+      "label": "비대칭 4",
+      "components": 4,
+      "setup": "asymmetric4/prior_comparison/setup.json",
+      "playback": "asymmetric4/playback/index.transport.json",
+      "variance_limit": 45,
+      "time_count": 401,
+      "bootstrap_bytes": 441353,
+      "initial_error_bytes": 166332,
+      "variance_color_scale": "sqrt"
+    }
+  ]
+}

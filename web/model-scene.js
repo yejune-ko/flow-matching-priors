@@ -1,5 +1,5 @@
-import { OVERLAP_STYLE } from "./theme.js?v=smooth-time-1";
-import { createSpatialSurface } from "./spatial-surface.js?v=smooth-time-1";
+import { OVERLAP_STYLE } from "./theme.js?v=asymmetric-targets-1";
+import { createSpatialSurface } from "./spatial-surface.js?v=asymmetric-targets-1";
 
 const PRIORS = { gaussian: "Gaussian", gmm: "GMM" };
 const MODEL_NAMES = { cfm: "CFM", oracle: "Oracle" };
@@ -110,6 +110,7 @@ export function createModelScene(host, controls) {
   host.style.setProperty("--model-hatch-width", `${PALETTE.hatchWidth}px`);
   let state, receivedState, lastReadyState, model = "cfm", viewMode = "flat", camera = { ...INITIAL_CAMERA }, inspectPoint = false, layoutDirty = true;
   let lastField, lastError, lastModel, lastPointKey, lastErrorMessage, lastTimeIndex, lastPlaying, lastBuffering, lastVisibilityKey;
+  let lastSetup, lastIndex, lastModelIndex, lastVarianceLimit;
   let analyses = { gaussian: null, gmm: null };
   const cache = new WeakMap();
   const redraw = () => { if (receivedState) render(receivedState); };
@@ -190,7 +191,8 @@ export function createModelScene(host, controls) {
     receivedState = next;
     if (controls.isVisible && !controls.isVisible("model")) return;
     if (!next?.localIndex || !next.modelIndex || !next.point) return;
-    if (lastReadyState?.localIndex !== next.localIndex) lastReadyState = null;
+    if (lastReadyState && (lastReadyState.setup !== next.setup || lastReadyState.localIndex !== next.localIndex
+        || lastReadyState.modelIndex !== next.modelIndex)) lastReadyState = null;
     const count = next.localIndex.axis.length ** 2;
     const ready = frameMatches(next.fieldFrame, next) && frameMatches(next.errorFrame, next)
       && Object.keys(PRIORS).every(prior => next.fieldFrame[prior]?.density?.length === count
@@ -202,8 +204,10 @@ export function createModelScene(host, controls) {
       state = { ...lastReadyState, point: next.point, playing: next.playing, error: next.error };
     else state = { ...next, fieldFrame: null, errorFrame: null };
     const playing = Boolean(next.playing), buffering = !ready;
+    const varianceLimit = Number.isFinite(state.localIndex.variance_limit) && state.localIndex.variance_limit > 0 ? state.localIndex.variance_limit : 12;
     const changed = lastField !== state.fieldFrame || lastError !== state.errorFrame || lastModel !== model ||
-      lastErrorMessage !== state.error || lastTimeIndex !== state.timeIndex;
+      lastErrorMessage !== state.error || lastTimeIndex !== state.timeIndex || lastSetup !== state.setup
+      || lastIndex !== state.localIndex || lastModelIndex !== state.modelIndex || lastVarianceLimit !== varianceLimit;
     const pointKey = inspectPoint ? `${state.point.ix}/${state.point.iy}` : "none";
     const visibleMaps = Object.fromEntries(Object.keys(PRIORS).map(prior => {
       const rect = ui[`${prior}-surface`].getBoundingClientRect();
@@ -233,7 +237,7 @@ export function createModelScene(host, controls) {
       if (visibleMaps[prior]) views[prior].render({
         axis: state.localIndex.axis,
         values: field?.variance ?? null,
-        limit: 12,
+        limit: varianceLimit,
         kind: "overlap",
         density: field?.density ?? null,
         errors: state.errorFrame?.errors[prior][model] ?? null,
@@ -258,6 +262,7 @@ export function createModelScene(host, controls) {
     if (ui.coordinates.hidden !== !inspectPoint) ui.coordinates.hidden = !inspectPoint;
     if (inspectPoint) textIfChanged(ui.coordinates, `x = (${state.localIndex.axis[state.point.ix]}, ${state.localIndex.axis[state.point.iy]})`);
     lastField = state.fieldFrame; lastError = state.errorFrame; lastModel = model; lastPointKey = pointKey;
+    lastSetup = state.setup; lastIndex = state.localIndex; lastModelIndex = state.modelIndex; lastVarianceLimit = varianceLimit;
     lastErrorMessage = state.error; lastTimeIndex = state.timeIndex; lastPlaying = playing; lastBuffering = buffering; lastVisibilityKey = visibilityKey; layoutDirty = false;
   }
   function openSpatial() { inspectPoint = true; redraw(); return ui.spatial; }

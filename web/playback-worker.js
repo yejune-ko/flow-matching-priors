@@ -3,12 +3,60 @@
 let index, base;
 const chunks = new Map(), downloads = new Map();
 const PRIORS = ["gaussian", "gmm"];
+const COEFFICIENT_FIELDS = ["meanX", "meanY", "invXX", "invXY", "invYY", "logNorm", "Axx", "Axy", "Ayx", "Ayy", "offsetX", "offsetY", "within"];
+const ERROR_FIELDS = ["gaussian.cfm", "gaussian.oracle", "gmm.cfm", "gmm.oracle"];
 const sevenDigits = value => Number(value.toPrecision(7));
 
-async function readBytes(url, cache = "default", signal) {
+function validateIndex(candidate) {
+  const invalid = detail => { throw new Error(`재생 데이터 형식이 올바르지 않습니다: ${detail}`); };
+  const uniform = values => Array.isArray(values) && values.length >= 2 && values.every(Number.isFinite)
+    && values.at(-1) > values[0] && values.every((value, i) =>
+      Math.abs(value - (values[0] + i * (values.at(-1) - values[0]) / (values.length - 1))) <= 1e-9);
+  if (candidate?.format !== 1 || !uniform(candidate.axis) || !uniform(candidate.times)
+      || Math.abs(candidate.times[0]) > 1e-9 || Math.abs(candidate.times.at(-1) - 1) > 1e-9) invalid("좌표 또는 시간 격자");
+  if (!Array.isArray(candidate.coefficient_fields) || candidate.coefficient_fields.length !== COEFFICIENT_FIELDS.length
+      || candidate.coefficient_fields.some((field, i) => field !== COEFFICIENT_FIELDS[i])) invalid("계수 순서");
+  const pairCounts = {};
+  for (const prior of PRIORS) {
+    const pairs = candidate.pair_order?.[prior];
+    if (!Array.isArray(pairs) || !pairs.length || pairs.some(pair => !Array.isArray(pair) || pair.length !== 2
+        || pair.some(value => !Number.isInteger(value) || value < 0))
+        || new Set(pairs.map(pair => pair.join("/"))).size !== pairs.length) invalid(`${prior} 성분 순서`);
+    pairCounts[prior] = pairs.length;
+  }
+  if (!Array.isArray(candidate.coefficients) || candidate.coefficients.length !== candidate.times.length) invalid("시간별 계수 개수");
+  for (const frame of candidate.coefficients) for (const prior of PRIORS) {
+    const rows = frame?.[prior];
+    if (!Array.isArray(rows) || rows.length !== pairCounts[prior] || rows.some(row => !Array.isArray(row)
+        || row.length !== COEFFICIENT_FIELDS.length || !row.every(Number.isFinite))) invalid(`${prior} 계수 크기`);
+  }
+  const errors = candidate.errors;
+  if (errors?.dtype !== "float32-le" || !["byte-shuffle-gzip", "temporal-delta2-zigzag-byte-shuffle-gzip"].includes(errors.encoding)
+      || errors.layout !== "frame-field-y-x" || !Array.isArray(errors.fields) || errors.fields.length !== ERROR_FIELDS.length
+      || new Set(errors.fields).size !== ERROR_FIELDS.length || ERROR_FIELDS.some(field => !errors.fields.includes(field))) invalid("오차 필드");
+  if (!Array.isArray(errors.chunks) || !errors.chunks.length) invalid("오차 데이터 조각");
+  let next = 0;
+  const paths = new Set();
+  for (const chunk of errors.chunks) {
+    if (chunk.start !== next || !Number.isInteger(chunk.count) || chunk.count < 1
+        || chunk.byte_length !== chunk.count * errors.fields.length * candidate.axis.length ** 2 * 4
+        || typeof chunk.path !== "string" || !chunk.path || paths.has(chunk.path)) invalid("오차 데이터 범위 또는 크기");
+    next += chunk.count; paths.add(chunk.path);
+  }
+  if (next !== candidate.times.length) invalid("오차 데이터 시간 범위");
+  const point = candidate.initial_selection;
+  if (!point || !Number.isInteger(point.time_index) || point.time_index < 0 || point.time_index >= candidate.times.length
+      || ![point.ix, point.iy].every(value => Number.isInteger(value) && value >= 0 && value < candidate.axis.length)) invalid("초기 선택 위치");
+  if (candidate.target_id !== undefined && (typeof candidate.target_id !== "string" || !candidate.target_id)) invalid("목표 분포 식별자");
+}
+
+async function readRawBytes(url, cache = "default", signal) {
   const response = await fetch(url, { cache, signal });
   if (!response.ok) throw new Error(`데이터 요청 실패: HTTP ${response.status}`);
-  let bytes = new Uint8Array(await response.arrayBuffer());
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+async function unpackGzip(bytes) {
   if (bytes[0] === 31 && bytes[1] === 139) {
     if (typeof DecompressionStream === "undefined") throw new Error("이 브라우저는 압축 데이터 읽기를 지원하지 않습니다.");
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
@@ -17,9 +65,52 @@ async function readBytes(url, cache = "default", signal) {
   return bytes;
 }
 
+async function readBytes(url, cache = "default", signal) {
+  return unpackGzip(await readRawBytes(url, cache, signal));
+}
+
+async function verifyHash(bytes, expected) {
+  if (!globalThis.crypto?.subtle) throw new Error("이 브라우저는 데이터 무결성 검증을 지원하지 않습니다.");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const actual = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (actual !== expected) throw new Error("재생 데이터의 해시가 일치하지 않습니다.");
+}
+
+async function readIndex(url) {
+  const first = JSON.parse(new TextDecoder().decode(await readBytes(url, "no-cache")));
+  if (first.transport_format === undefined) return first;
+  const validHash = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+  const validLength = value => Number.isSafeInteger(value) && value > 0;
+  if (first.transport_format !== 1 || first.encoding !== "gzip-split" || !Array.isArray(first.parts) || !first.parts.length
+      || !validLength(first.compressed_byte_length) || !validLength(first.uncompressed_byte_length)
+      || !validHash(first.compressed_sha256) || !validHash(first.uncompressed_sha256)
+      || first.parts.some(part => !part || typeof part.path !== "string" || !part.path
+        || !validLength(part.byte_length) || !validHash(part.sha256))
+      || first.parts.reduce((sum, part) => sum + part.byte_length, 0) !== first.compressed_byte_length) {
+    throw new Error("재생 데이터 전송 형식이 올바르지 않습니다.");
+  }
+  // Fragments are consecutive raw gzip bytes. The first fragment must never
+  // be decompressed on its own; validate, join, then unpack the exact manifest.
+  const parts = await Promise.all(first.parts.map(async part => {
+    const bytes = await readRawBytes(new URL(part.path, url), "force-cache");
+    if (bytes.byteLength !== part.byte_length) throw new Error("재생 데이터 조각의 크기가 일치하지 않습니다.");
+    await verifyHash(bytes, part.sha256);
+    return bytes;
+  }));
+  const compressed = new Uint8Array(first.compressed_byte_length);
+  let offset = 0;
+  for (const part of parts) { compressed.set(part, offset); offset += part.byteLength; }
+  await verifyHash(compressed, first.compressed_sha256);
+  if (compressed[0] !== 31 || compressed[1] !== 139) throw new Error("재생 데이터 압축 형식이 올바르지 않습니다.");
+  const unpacked = await unpackGzip(compressed);
+  if (unpacked.byteLength !== first.uncompressed_byte_length) throw new Error("재생 데이터 압축 해제 크기가 일치하지 않습니다.");
+  await verifyHash(unpacked, first.uncompressed_sha256);
+  return JSON.parse(new TextDecoder().decode(unpacked));
+}
+
 function analyticFrame(ti) {
   const axis = index.axis, n = axis.length, count = n * n;
-  const frame = { time_index: ti, t: index.times[ti] };
+  const frame = { time_index: ti, t: index.times[ti], ...(index.target_id ? { target_id: index.target_id } : {}) };
   for (const prior of PRIORS) {
     const coefficients = index.coefficients[ti][prior], pairs = coefficients.length;
     const density = new Float64Array(count), variance = new Float64Array(count);
@@ -106,7 +197,7 @@ async function errorFrame(ti) {
     const [prior, model] = field.split(".");
     errors[prior][model] = values.slice(start + k * n, start + (k + 1) * n);
   });
-  return { time_index: ti, time: index.times[ti], errors };
+  return { time_index: ti, time: index.times[ti], errors, ...(index.target_id ? { target_id: index.target_id } : {}) };
 }
 
 function transfers(result) {
@@ -136,10 +227,9 @@ self.onmessage = async ({ data }) => {
   }
   try {
     if (data.type === "init") {
-      base = new URL(".", data.url);
-      index = JSON.parse(new TextDecoder().decode(await readBytes(data.url, "no-cache")));
-      if (index.format !== 1 || index.errors.dtype !== "float32-le" || !["byte-shuffle-gzip", "temporal-delta2-zigzag-byte-shuffle-gzip"].includes(index.errors.encoding) ||
-          index.errors.layout !== "frame-field-y-x" || index.coefficients.length !== index.times.length) throw new Error("지원하지 않는 재생 데이터 형식입니다.");
+      const candidate = await readIndex(data.url);
+      validateIndex(candidate);
+      base = new URL(".", data.url); index = candidate;
       const { coefficients, ...manifest } = index;
       self.postMessage({ id: data.id, result: manifest });
     } else if (data.type === "frame") {

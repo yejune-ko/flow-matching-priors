@@ -16,7 +16,7 @@ export const OVERLAP_STYLE = Object.freeze({
 });
 
 // Shared by the variance texture and its legend; positions are fractions of
-// the fixed 0–12 scale, never normalized to the current frame's maximum.
+// the selected target's fixed scale, never normalized to the current frame's maximum.
 export const VARIANCE_COLOR_STOPS = Object.freeze([
   [0, "#f8fcfa"], [.17, "#edf7f1"], [.28, "#b7dec9"],
   [.4, "#54ac89"], [.55, "#1c7556"], [.75, "#134b3b"], [1, "#0b2c25"],

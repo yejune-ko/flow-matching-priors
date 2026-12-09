@@ -6,19 +6,20 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="Gaussian과 GMM prior에 따른 분포 변화, 국소 속도 분산, 학습 오차를 비교하는 Flow Matching 실험.">
   <title>Prior / Flow — Flow Matching의 prior 비교</title>
-  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=smooth-time-1">
-  <link rel="stylesheet" href="./web/style.css?v=smooth-time-1">
-  <link rel="stylesheet" href="./web/field-scene.css?v=smooth-time-1">
-  <link rel="stylesheet" href="./web/model-scene.css?v=smooth-time-1">
-  <link rel="stylesheet" href="./web/prior-density.css?v=smooth-time-1">
-  <link rel="stylesheet" href="./web/spatial-surface.css?v=smooth-time-1">
-  <script type="module" src="./web/main.js?v=smooth-time-1"></script>
+  <link rel="icon" type="image/svg+xml" href="./web/favicon.svg?v=asymmetric-targets-1">
+  <link rel="stylesheet" href="./web/style.css?v=asymmetric-targets-1">
+  <link rel="stylesheet" href="./web/field-scene.css?v=asymmetric-targets-1">
+  <link rel="stylesheet" href="./web/model-scene.css?v=asymmetric-targets-1">
+  <link rel="stylesheet" href="./web/prior-density.css?v=asymmetric-targets-1">
+  <link rel="stylesheet" href="./web/spatial-surface.css?v=asymmetric-targets-1">
+  <script type="module" src="./web/main.js?v=asymmetric-targets-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#priors">실험으로 이동</a>
   <header class="mast">
     <div class="container mast-inner">
       <a class="brand" href="#top" aria-label="Prior / Flow 처음으로"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 25C14 25 9 7 28 7M4 16C15 16 18 16 28 16M4 7C14 7 9 25 28 25" stroke="currentColor" stroke-width="2.4"/></svg><span>prior <span class="brand-slash">/</span> flow</span></a>
+      <label class="target-picker" for="target-select"><span>Target</span><select id="target-select" aria-label="Target 분포" disabled><option value="bimodal">두 모드</option><option value="asymmetric3">비대칭 3</option><option value="asymmetric4">비대칭 4</option></select></label>
       <nav class="chapter-nav" aria-label="실험 목차"><a href="#priors" data-chapter="priors">분포</a><a href="#field" data-chapter="field">속도 분산</a><a href="#model" data-chapter="model">학습 오차</a></nav>
       <a class="source-link" href="https://github.com/yejune-ko/flow-matching-priors" target="_blank" rel="noopener noreferrer" aria-label="GitHub 소스 코드, 새 탭"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6M14 3l-4 18"/></svg><span>GitHub</span></a>
     </div>
@@ -28,7 +29,7 @@
     <section class="hero container" aria-labelledby="page-title">
       <div class="hero-copy">
         <h1 id="page-title" lang="en">Flow Matching.<br><em>Two priors.</em></h1>
-        <p class="hero-lead">Gaussian과 GMM의 비교</p>
+        <p class="hero-lead">두 prior, 세 target의 비교</p>
         <a class="button button-primary" href="#priors">실험 보기</a>
       </div>
       <figure class="hero-figure">
@@ -36,7 +37,7 @@
         <canvas id="hero-flow" role="img" aria-label="Gaussian과 GMM 표본을 t=0, 0.5, 1에서 비교한다. 두 prior는 같은 target 표본으로 선형 보간한다."></canvas>
         <figcaption><span class="legend-item"><i class="series-dot graphite"></i>Gaussian</span><span class="legend-item"><i class="series-dot olive"></i>GMM</span></figcaption>
       </figure>
-      <div class="study-premise"><span>같은 평균·공분산</span><span>같은 target</span></div>
+      <div class="study-premise"><span>Prior 평균·공분산 일치</span><span>공통 target</span></div>
     </section>
     <div class="container"><p class="app-status" role="status" id="app-status">데이터를 불러오는 중…</p></div>
     <noscript><p class="container no-script">실험 조작에는 JavaScript가 필요합니다. <a href="https://github.com/yejune-ko/flow-matching-priors/blob/main/README.md">실험 설명 읽기</a></p></noscript>

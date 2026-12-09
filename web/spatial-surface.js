@@ -1,7 +1,7 @@
-import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=smooth-time-1";
-import { createCanvasSurface } from "./canvas-surface.js?v=smooth-time-1";
-import { makeVarianceTexture } from "./variance-texture.js?v=smooth-time-1";
-import { createFieldGPU } from "./field-gpu.js?v=smooth-time-1";
+import { COLORS, FONT_FAMILY, OVERLAP_STYLE } from "./theme.js?v=asymmetric-targets-1";
+import { createCanvasSurface } from "./canvas-surface.js?v=asymmetric-targets-1";
+import { makeVarianceTexture } from "./variance-texture.js?v=asymmetric-targets-1";
+import { createFieldGPU } from "./field-gpu.js?v=asymmetric-targets-1";
 
 const preparedFields = new WeakMap();
 const preparedLRU = new Map();
@@ -92,7 +92,7 @@ function makeTexture(spec) {
         color = low.map((c, k) => c + (high[k] - c) * fraction);
       } else color = white.map((c, k) => c + (end[k] - c) * t);
       // Fine isolines turn the smooth heatmap into a readable topographic map.
-      const level = Math.round(value.value / 2) * 2;
+      const interval = spec.limit / 6, level = Math.round(value.value / interval) * interval;
       const distance = Math.abs(value.value - level), edge = Math.max(.006, value.gradient / size * .65);
       const line = value.gradient > 1e-8 && level > 0 && level < spec.limit ? 1 - smooth(edge * .15, edge, distance) : 0;
       color = color.map((c, k) => c + (contourColor[k] - c) * line * .30);
@@ -151,7 +151,7 @@ function prepare(spec) {
   // Limit retained sizes so repeatedly resizing a page cannot grow the cache.
   const paintSize = Math.max(8, Math.round((spec.paintSize || 640) / 8) * 8);
   const textureSize = spec.playing ? PLAYBACK_TEXTURE_SIZE : 0;
-  const style = [spec.kind, spec.limit, spec.color, palette, paintSize, textureSize].join("/");
+  const style = [spec.kind, spec.limit, spec.color, spec.colorScale || "linear", palette, paintSize, textureSize].join("/");
   if (!styles.has(style)) {
     const texture = makeTexture({ ...spec, paintSize, textureSize });
     if (styles.size >= 3) dropPrepared(styles.values().next().value);
@@ -405,8 +405,9 @@ export function createSpatialSurface(host, options = {}) {
     let data;
     const prepareStart = performance.now();
     if (gpu) {
-      if (!gpuData || gpuData.values !== spec.values || gpuData.density !== spec.density || gpuData.errors !== spec.errors || gpuData.analysis !== spec.analysis) {
-        gpuData = { values: spec.values, density: spec.density, errors: spec.errors, analysis: spec.analysis, mesh: gpuData?.values === spec.values ? gpuData.mesh : null };
+      if (!gpuData || gpuData.values !== spec.values || gpuData.density !== spec.density || gpuData.errors !== spec.errors || gpuData.analysis !== spec.analysis || gpuData.limit !== spec.limit || gpuData.axis !== spec.axis) {
+        const sameGeometry = gpuData?.values === spec.values && gpuData.limit === spec.limit && gpuData.axis === spec.axis;
+        gpuData = { values: spec.values, density: spec.density, errors: spec.errors, analysis: spec.analysis, limit: spec.limit, axis: spec.axis, mesh: sameGeometry ? gpuData.mesh : null };
       }
       data = gpuData;
     } else data = prepare({ ...spec, mode, paintSize: frame.side });
@@ -414,7 +415,7 @@ export function createSpatialSurface(host, options = {}) {
     host.dataset.playing = String(Boolean(spec.playing));
     host.dataset.prepareMs = (performance.now() - prepareStart).toFixed(1);
     const palette = spec.colorStops?.map(stop => stop.join(":")).join(",") || "";
-    const key = [width, height, dpr, mode, spec.kind, spec.limit, spec.color, palette, spec.camera.az, spec.camera.el].join("/");
+    const key = [width, height, dpr, mode, spec.kind, spec.limit, spec.color, spec.colorScale || "linear", palette, spec.camera.az, spec.camera.el].join("/");
     if (data !== lastData || key !== lastBaseKey || mode !== lastMode) {
       bg.clearRect(0, 0, width, height);
       if (gpu) {

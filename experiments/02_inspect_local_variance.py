@@ -17,16 +17,18 @@ setup = import_module(setup_module)
 DATA_DIR, PRIORS, TARGET = setup.DATA_DIR, setup.PRIORS, setup.TARGET
 
 
-def pair_order(prior):
+def pair_order(prior, priors=None, target=None):
     """배열의 pair 축은 source component, target component 순서로 정렬한다."""
+    priors = PRIORS if priors is None else priors
+    target = TARGET if target is None else target
     return [
         (i, j)
-        for i in range(len(PRIORS[prior]["weights"]))
-        for j in range(len(TARGET["weights"]))
+        for i in range(len(priors[prior]["weights"]))
+        for j in range(len(target["weights"]))
     ]
 
 
-def exact_field(x, t, prior):
+def exact_field(x, t, prior, *, priors=None, target=None):
     """위치 (N, 2)와 시각 t에서 density, velocity, variance와 pair별 상세값을 구한다."""
     x = np.asarray(x, dtype=np.float64)
     if x.ndim != 2 or x.shape[1] != 2 or not np.isfinite(x).all():
@@ -40,13 +42,15 @@ def exact_field(x, t, prior):
         raise ValueError("t는 [0, 1] 범위의 스칼라 또는 표본별 시각이어야 한다.")
 
     # 각 component pair 안에서 (X_t, U)는 jointly Gaussian이다.
-    source = PRIORS[prior]
-    i, j = np.array(pair_order(prior)).T
+    priors = PRIORS if priors is None else priors
+    target = TARGET if target is None else target
+    source = priors[prior]
+    i, j = np.array(pair_order(prior, priors, target)).T
     start = np.asarray(source["means"])[i]
-    end = np.asarray(TARGET["means"])[j]
+    end = np.asarray(target["means"])[j]
     source_cov = np.asarray(source["covariances"])[i]
-    target_cov = np.asarray(TARGET["covariances"])[j]
-    pair_mass = np.asarray(source["weights"])[i] * np.asarray(TARGET["weights"])[j]
+    target_cov = np.asarray(target["covariances"])[j]
+    pair_mass = np.asarray(source["weights"])[i] * np.asarray(target["weights"])[j]
 
     t = t[:, None, None]
     a = 1.0 - t
@@ -69,7 +73,7 @@ def exact_field(x, t, prior):
     density = np.exp((log_peak + np.log(normalizer))[:, 0])
 
     # 같은 target에 연결된 source들의 posterior를 합산해 target entropy를 구한다.
-    pair_grid = weights.reshape(len(x), len(source["weights"]), len(TARGET["weights"]))
+    pair_grid = weights.reshape(len(x), len(source["weights"]), len(target["weights"]))
     target_posterior = pair_grid.sum(axis=1)
     log_posterior = np.zeros_like(target_posterior)
     np.log(target_posterior, out=log_posterior, where=target_posterior > 0)
@@ -103,7 +107,9 @@ def write_json(path, contents):
         stream.write("\n")
 
 
-def export_grid(output_dir):
+def export_grid(output_dir, *, priors=None, target=None, target_id="bimodal"):
+    priors = PRIORS if priors is None else priors
+    target = TARGET if target is None else target
     # 모든 장면이 같은 21개 시각과 65 × 65 격자 좌표를 사용한다.
     axis = np.linspace(-4, 4, 65)
     times = np.linspace(0, 1, 21)
@@ -114,7 +120,7 @@ def export_grid(output_dir):
     supported_deltas = []
 
     for time_index, t in enumerate(times):
-        fields = {prior: exact_field(positions, t, prior) for prior in PRIORS}
+        fields = {prior: exact_field(positions, t, prior, priors=priors, target=target) for prior in priors}
         delta = fields["gmm"]["variance"] - fields["gaussian"]["variance"]
         delta[np.abs(delta) < 1e-12] = 0.0
         frame = {"time_index": time_index, "t": float(t), "delta": web_array(delta)}
@@ -140,19 +146,27 @@ def export_grid(output_dir):
                            "dominant": selection(0.60, -1.375, -0.375)}
     # ΔV의 부호를 비교하는 두 지점은 같은 시각과 높이에 둔다.
     examples = [selection(0.60, x, -0.125) for x in (0.875, -0.125)]
-    write_json(output_dir / "index.json", {
+    index = {
         "producer": "experiments/02_inspect_local_variance.py",
         "axis": axis.tolist(), "times": times.tolist(), "frames": frame_paths,
-        "pair_order": {prior: pair_order(prior) for prior in PRIORS},
+        "pair_order": {prior: pair_order(prior, priors, target) for prior in priors},
         "target_entropy_unit": "nats",
         "opposition_examples": opposition_examples, "examples": examples,
         "delta_limit": float(np.quantile(np.concatenate(supported_deltas), 0.99)),
-    })
+    }
+    if target_id != "bimodal":
+        index["target_id"] = target_id
+    write_json(output_dir / "index.json", index)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-dir", type=Path, default=DATA_DIR / "local_variance")
+    parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--data-dir", type=Path, default=None)
+    parser.add_argument("--target", choices=setup.TARGETS, default=None)
     args = parser.parse_args()
-    export_grid(args.output_dir)
-    print(f"Local variance · {args.output_dir / 'index.json'}")
+    data_dir = args.data_dir or (DATA_DIR if args.target in (None, "bimodal") else DATA_DIR / "targets" / args.target)
+    priors, target, identity = setup.problem_from_setup(data_dir, args.target)
+    output = args.output_dir or data_dir / "local_variance"
+    export_grid(output, priors=priors, target=target, target_id=identity)
+    print(f"Local variance · {output / 'index.json'}")

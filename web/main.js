@@ -1,18 +1,23 @@
-import { drawHero } from "./hero.js?v=smooth-time-1";
-import { createPriorView } from "./prior-density.js?v=smooth-time-1";
-import { createFieldScene } from "./field-scene.js?v=smooth-time-1";
-import { createModelScene } from "./model-scene.js?v=smooth-time-1";
-import { createPlaybackData } from "./playback-data.js?v=smooth-time-1";
+import { drawHero } from "./hero.js?v=asymmetric-targets-1";
+import { createPriorView } from "./prior-density.js?v=asymmetric-targets-1";
+import { createFieldScene } from "./field-scene.js?v=asymmetric-targets-1";
+import { createModelScene } from "./model-scene.js?v=asymmetric-targets-1";
+import { createPlaybackData } from "./playback-data.js?v=asymmetric-targets-1";
 
 const byId = id => document.getElementById(id);
 const state = {
   timeIndex: 0, time: 0, point: null, setup: null,
   localIndex: null, modelIndex: null, fieldFrame: null, errorFrame: null,
   loading: true, buffering: false, playing: false, error: null,
+  targetId: null, switching: true,
 };
 const PLAYBACK_MS = 8000;
 let store, playing = false, paintId = 0, playbackId = 0, seekVersion = 0, playVersion = 0;
 let clockStart = 0, clockTime = 0, upgradePending = null, requestedIndex = null;
+let catalog, loadVersion = 0, pendingLoad = null;
+const catalogURL = new URL("./data/targets/index.json", document.baseURI);
+const targetSelect = byId("target-select");
+const playbackAhead = () => store?.recommendedLookahead || 28;
 
 // Resolve the requested chapter once its asynchronously drawn plots are ready.
 const entryHash = window.location.hash;
@@ -58,7 +63,7 @@ for (const host of timeControls) {
 }
 
 function draw() {
-  if (!state.setup || !state.localIndex) return;
+  if (state.switching || !state.setup || !state.localIndex) return;
   ensureCurrentErrors();
   // Time is shared, but invisible plots do not consume a frame's paint budget.
   if (isVisible("priors")) priorView.render(state);
@@ -72,6 +77,7 @@ function redraw() {
 function syncControls() {
   for (const host of timeControls) {
     const input = host.querySelector("input"), button = host.querySelector(".play-button");
+    host.querySelectorAll("input,button").forEach(el => { el.disabled = state.switching || !store || !state.localIndex; });
     const targetIndex = requestedIndex ?? state.timeIndex;
     input.value = targetIndex;
     input.style.setProperty("--progress", `${100 * targetIndex / Math.max(1, Number(input.max))}%`);
@@ -84,9 +90,14 @@ function syncControls() {
     host.querySelectorAll("[data-time]").forEach(b => b.setAttribute("aria-pressed", String(Math.abs(Number(b.dataset.time) - state.time) < 1e-8)));
   }
 }
-function commit(index, item) {
+function validateFrame(index, item, targetId) {
   if (!item.fieldFrame || item.fieldFrame.time_index !== index ||
       (item.errorFrame && item.errorFrame.time_index !== index)) throw new Error("시점 데이터가 일치하지 않습니다.");
+  if (targetId && ((item.fieldFrame.target_id && item.fieldFrame.target_id !== targetId) ||
+      (item.errorFrame?.target_id && item.errorFrame.target_id !== targetId))) throw new Error("Target 데이터가 일치하지 않습니다.");
+}
+function commit(index, item) {
+  validateFrame(index, item, state.targetId);
   Object.assign(state, { timeIndex: index, time: state.localIndex.times[index], fieldFrame: item.fieldFrame,
     errorFrame: item.errorFrame, loading: false, buffering: false, error: null });
   byId("app-status").hidden = true;
@@ -103,11 +114,11 @@ function stop() {
 function fail(error, index) {
   state.loading = false; state.error = error.message;
   stop(); redraw();
-  showError("시점 데이터를 불러오지 못했습니다.", () => error.name === "WorkerError" ? init() : setTime(index));
+  showError("시점 데이터를 불러오지 못했습니다.", () => error.name === "WorkerError" ? loadTarget(state.targetId, true) : setTime(index));
 }
 
 async function setTime(index) {
-  if (!state.localIndex) return;
+  if (state.switching || !store || !state.localIndex) return;
   stop();
   const version = ++seekVersion, i = Math.max(0, Math.min(state.localIndex.times.length - 1, Math.round(index)));
   requestedIndex = i;
@@ -124,7 +135,7 @@ async function setTime(index) {
 }
 
 async function start() {
-  if (!state.localIndex || playing) return;
+  if (state.switching || !store || !state.localIndex || playing) return;
   const version = ++playVersion;
   ++seekVersion;
   playing = true; state.playing = true; state.buffering = true; syncControls();
@@ -135,8 +146,8 @@ async function start() {
   try {
     // A short initial runway and compressed chunk look-ahead prevent each
     // displayed frame from waiting for its own HTTP round trip.
-    store.focus(i, { errors, ahead: 28 });
-    store.prefetch(i, { errors, ahead: 28 });
+    store.focus(i, { errors, ahead: playbackAhead() });
+    store.prefetch(i, { errors, ahead: playbackAhead() });
     const item = await store.get(i, { errors });
     await Promise.all(Array.from({ length: Math.min(5, state.localIndex.times.length - 1 - i) }, (_, k) => store.get(i + k + 1, { errors })));
     if (!playing || version !== playVersion) return;
@@ -169,7 +180,7 @@ function tick(now) {
   if (!item) {
     const version = playVersion;
     state.buffering = true; syncControls();
-    store.prefetch(i, { errors, ahead: 28 });
+    store.prefetch(i, { errors, ahead: playbackAhead() });
     store.get(i, { errors }).then(result => {
       if (!playing || version !== playVersion) return;
       resumeClock(i, result, version);
@@ -180,14 +191,14 @@ function tick(now) {
     commit(i, item);
     // Paint in this animation callback, without an extra queued frame.
     if (paintId) { cancelAnimationFrame(paintId); paintId = 0; }
-    draw(); store.prefetch(i, { errors, ahead: 28 });
+    draw(); store.prefetch(i, { errors, ahead: playbackAhead() });
   }
   if (i === last) { stop(); return; }
   playbackId = requestAnimationFrame(tick);
 }
 
 function setPoint(point) {
-  if (!state.localIndex) return;
+  if (state.switching || !state.localIndex) return;
   const clip = value => Math.max(0, Math.min(state.localIndex.axis.length - 1, Math.round(value)));
   const next = { ix: clip(point.ix), iy: clip(point.iy) };
   if (state.point?.ix === next.ix && state.point?.iy === next.iy) return;
@@ -212,6 +223,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) stop(
 
 function showError(message, retry) {
   const box = byId("app-status"), button = document.createElement("button");
+  delete box.dataset.loading;
   button.className = "button"; button.type = "button"; button.textContent = "다시 시도"; button.onclick = retry;
   box.hidden = false; box.dataset.error = "true";
   box.replaceChildren(document.createTextNode(message + " "), button);
@@ -220,18 +232,19 @@ function showError(message, retry) {
 const chapters = ["priors", "field", "model"].map(id => byId(id));
 let scrollQueued = false;
 function ensureCurrentErrors() {
-  if (playing || !state.fieldFrame || !isVisible("model") || state.errorFrame || state.error) return;
+  if (state.switching || !store || playing || !state.fieldFrame || !isVisible("model") || state.errorFrame || state.error) return;
   if (requestedIndex !== null && requestedIndex !== state.timeIndex) return;
   const i = state.timeIndex, version = seekVersion;
-  if (upgradePending === i) return;
-  upgradePending = i;
-  store.get(i, { errors: true }).then(item => {
-    if (i === state.timeIndex && version === seekVersion && !playing) { commit(i, item); redraw(); }
+  if (upgradePending?.index === i && upgradePending.store === store) return;
+  const task = { index: i, store, version };
+  upgradePending = task;
+  task.store.get(i, { errors: true }).then(item => {
+    if (task.store === store && i === state.timeIndex && version === seekVersion && !playing && !state.switching) { commit(i, item); redraw(); }
   }).catch(error => {
-    if (i === state.timeIndex && version === seekVersion && !playing && error.name !== "AbortError") fail(error, i);
+    if (task.store === store && i === state.timeIndex && version === seekVersion && !playing && !state.switching && error.name !== "AbortError") fail(error, i);
   }).finally(() => {
-    if (upgradePending === i) upgradePending = null;
-    if (!playing && !state.error && !state.errorFrame) ensureCurrentErrors();
+    if (upgradePending === task) upgradePending = null;
+    if (!state.switching && !playing && !state.error && !state.errorFrame) ensureCurrentErrors();
   });
 }
 function updateReading() {
@@ -256,28 +269,151 @@ window.addEventListener("resize", () => {
   sizeTimer = requestAnimationFrame(() => { drawHero(byId("hero-flow"), state.setup); redraw(); updateReading(); });
 });
 
-async function init() {
+async function readJSON(url, signal) {
+  const response = await fetch(url, { cache: "no-cache", signal });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}
+
+function datasetBusy(busy, label) {
+  state.switching = busy;
+  document.body.classList.toggle("target-loading", busy);
+  for (const section of chapters) {
+    section.inert = busy;
+    section.setAttribute("aria-busy", String(busy));
+  }
+  targetSelect.setAttribute("aria-busy", String(busy));
+  if (busy) {
+    const box = byId("app-status");
+    delete box.dataset.error;
+    box.dataset.loading = "true";
+    box.hidden = false;
+    box.textContent = (label || "Target") + " 불러오는 중…";
+  }
+  syncControls();
+}
+
+function validateTarget(setup, manifest, target) {
+  if ((manifest.target_id && manifest.target_id !== target.id) ||
+      (setup.target_id && setup.target_id !== target.id)) throw new Error("Target 데이터가 일치하지 않습니다.");
+  for (const prior of ["gaussian", "gmm"]) {
+    const count = setup.priors[prior].weights.length * setup.target.weights.length;
+    if (manifest.pair_order[prior].length !== count) throw new Error("성분 연결 데이터가 일치하지 않습니다.");
+  }
+  if (!Number.isFinite(target.variance_limit) || target.variance_limit <= 0 ||
+      !Number.isFinite(catalog.scales.density_max) || catalog.scales.density_max <= 0) {
+    throw new Error("공통 그래프 범위가 올바르지 않습니다.");
+  }
+  if (!["linear", "sqrt"].includes(target.variance_color_scale)) throw new Error("분산 색상 눈금이 올바르지 않습니다.");
+  if (manifest.density_max > catalog.scales.density_max + 1e-8 ||
+      manifest.variance_max > target.variance_limit + 1e-8) throw new Error("그래프 범위를 벗어나는 데이터입니다.");
+}
+
+async function loadTarget(id, force = false) {
+  const target = catalog?.targets.find(entry => entry.id === id);
+  if (!target || (!force && !state.switching && store && state.targetId === id)) return;
+  const token = ++loadVersion;
   const resume = state.localIndex ? { time: state.time, point: { ...state.point } } : null;
+  datasetBusy(true, target.label);
   stop();
-  Object.assign(state, { loading: true, error: null, fieldFrame: null, errorFrame: null });
+  upgradePending = null;
+  pendingLoad?.controller.abort();
+  pendingLoad?.store.dispose();
+  store?.dispose();
+  store = null;
+  state.error = null;
+  targetSelect.value = id;
+  const nextStore = createPlaybackData(), controller = new AbortController();
+  const task = { token, target, store: nextStore, controller };
+  pendingLoad = task;
   try {
-    store?.dispose(); store = createPlaybackData();
-    const [setup, manifest] = await Promise.all([
-      fetch("./data/prior_comparison/setup.json?v=smooth-time-1").then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }),
-      store.init(),
+    const [setup, rawManifest] = await Promise.all([
+      readJSON(new URL(target.setup, catalogURL), controller.signal),
+      nextStore.init(new URL(target.playback, catalogURL).href),
     ]);
-    Object.assign(state, { setup, localIndex: manifest, modelIndex: manifest });
-    const example = manifest.initial_selection;
-    const chosen = resume?.point || example;
-    state.point = { ix: Math.max(0, Math.min(manifest.axis.length - 1, chosen.ix)), iy: Math.max(0, Math.min(manifest.axis.length - 1, chosen.iy)) };
-    const selectedTime = resume ? manifest.times.reduce((best, time, index, times) => Math.abs(time - resume.time) < Math.abs(times[best] - resume.time) ? index : best, 0) : example.time_index;
-    for (const host of timeControls) {
-      host.querySelector("input").max = manifest.times.length - 1;
-      host.querySelectorAll("input,button").forEach(el => { el.disabled = false; });
+    if (token !== loadVersion) return;
+    validateTarget(setup, rawManifest, target);
+    // Each target keeps one variance scale for both priors and every time.
+    // Density height and spatial axes remain common across all targets.
+    const manifest = { ...rawManifest, target_id: id,
+      variance_limit: target.variance_limit, variance_color_scale: target.variance_color_scale,
+      density_max: catalog.scales.density_max };
+    const example = manifest.initial_selection, chosen = resume?.point || example;
+    const point = {
+      ix: Math.max(0, Math.min(manifest.axis.length - 1, chosen.ix)),
+      iy: Math.max(0, Math.min(manifest.axis.length - 1, chosen.iy)),
+    };
+    const i = resume ? manifest.times.reduce((best, time, index, times) =>
+      Math.abs(time - resume.time) < Math.abs(times[best] - resume.time) ? index : best, 0) : example.time_index;
+    let errors = needsErrors();
+    nextStore.focus(i, { errors, ahead: 4 });
+    let item = await nextStore.get(i, { errors });
+    if (token !== loadVersion) return;
+    // Scrolling into 03 while a target loads must not reveal an old error map.
+    if (!item.errorFrame && needsErrors()) {
+      errors = true;
+      item = await nextStore.get(i, { errors: true });
     }
+    if (token !== loadVersion) return;
+    validateFrame(i, item, id);
+    if (paintId) { cancelAnimationFrame(paintId); paintId = 0; }
+    store = nextStore;
+    Object.assign(state, { setup, localIndex: manifest, modelIndex: manifest, point, targetId: id });
+    for (const host of timeControls) host.querySelector("input").max = manifest.times.length - 1;
+    datasetBusy(false);
+    commit(i, item);
     drawHero(byId("hero-flow"), setup);
-    await setTime(selectedTime); updateReading();
-    if (document.fonts?.ready) document.fonts.ready.then(() => { drawHero(byId("hero-flow"), setup); redraw(); });
-  } catch { showError("실험 데이터를 불러오지 못했습니다.", init); }
+    draw();
+    const url = new URL(window.location.href);
+    url.searchParams.set("target", id);
+    history.replaceState(null, "", url);
+    document.body.dataset.target = id;
+    nextStore.prefetch(i, { errors, ahead: 4 });
+    revealEntrySection();
+    updateReading();
+  } catch (error) {
+    if (token !== loadVersion) return;
+    nextStore.dispose();
+    if (store === nextStore) store = null;
+    controller.abort();
+    if (state.targetId && state.targetId !== id) {
+      // The old worker was released before switching. Restore that target if
+      // the replacement fails, so its visible controls remain usable.
+      const recoveryVersion = loadVersion + 1;
+      await loadTarget(state.targetId, true);
+      if (loadVersion === recoveryVersion && store) {
+        showError(target.label + " 데이터를 불러오지 못해 이전 Target을 복원했습니다.", () => loadTarget(id, true));
+      }
+      return;
+    }
+    state.error = error.message;
+    datasetBusy(false);
+    targetSelect.value = state.targetId || id;
+    showError(target.label + " 데이터를 불러오지 못했습니다.", () => loadTarget(id, true));
+  } finally {
+    if (pendingLoad === task) pendingLoad = null;
+  }
+}
+
+targetSelect.addEventListener("change", () => loadTarget(targetSelect.value));
+async function init() {
+  try {
+    catalog = await readJSON(catalogURL);
+    if (catalog.format !== 1 || !Array.isArray(catalog.targets) || catalog.targets.length !== 3 ||
+        new Set(catalog.targets.map(entry => entry.id)).size !== 3 ||
+        !catalog.targets.some(entry => entry.id === catalog.default)) throw new Error("Target 목록이 올바르지 않습니다.");
+    targetSelect.replaceChildren(...catalog.targets.map(entry => {
+      const option = document.createElement("option");
+      option.value = entry.id; option.textContent = entry.label;
+      return option;
+    }));
+    targetSelect.disabled = false;
+    const requested = new URL(window.location.href).searchParams.get("target");
+    const initial = catalog.targets.some(entry => entry.id === requested) ? requested : catalog.default;
+    await loadTarget(initial);
+    if (document.fonts?.ready) document.fonts.ready.then(() => {
+      if (state.setup && !state.switching) { drawHero(byId("hero-flow"), state.setup); redraw(); }
+    });
+  } catch { showError("Target 목록을 불러오지 못했습니다.", init); }
 }
 init();

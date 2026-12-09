@@ -1,4 +1,4 @@
-import { COLORS, OVERLAP_STYLE } from "./theme.js?v=smooth-time-1";
+import { COLORS, OVERLAP_STYLE } from "./theme.js?v=asymmetric-targets-1";
 
 const MAX_STOPS = 16;
 const GRID_SIZE = 129;
@@ -74,6 +74,7 @@ out vec4 outColor;
 uniform bool uSurface;
 uniform int uPass;
 uniform int uKind;
+uniform bool uSqrtColor;
 uniform float uLimit;
 uniform float uPaintSize;
 uniform float uDpr;
@@ -112,6 +113,7 @@ float contourCoverage(FieldSample value, float threshold, float width) {
 }
 vec3 varianceColor(FieldSample value) {
   float t = clamp(value.value / uLimit, 0.0, 1.0);
+  if (uSqrtColor) t = sqrt(t);
   int segment = 0;
   for (int i = 1; i < ${MAX_STOPS - 1}; i++) {
     if (i < uStopCount - 1 && t > uStopPositions[i]) segment = i;
@@ -119,12 +121,13 @@ vec3 varianceColor(FieldSample value) {
   float fraction = clamp((t - uStopPositions[segment]) / (uStopPositions[segment + 1] - uStopPositions[segment]), 0.0, 1.0);
   vec3 color = mix(uStopColors[segment], uStopColors[segment + 1], fraction);
   if (value.gradient > 1e-10) for (int i = 1; i <= 5; i++) {
-    float level = float(i * 2);
+    float level = uLimit * float(i) / 6.0;
     if (!(uRange.x < level && level < uRange.y)) continue;
     float distance = abs(value.value - level) * uPaintSize / value.gradient;
     float coverage = 1.0 - smoothRange(0.05, 0.95, distance);
-    vec3 ink = level >= 6.0 ? vec3(216.0, 237.0, 226.0) / 255.0 : vec3(40.0, 99.0, 78.0) / 255.0;
-    color = mix(color, ink, coverage * (level >= 6.0 ? 0.55 : 0.42));
+    bool light = i >= (uSqrtColor ? 2 : 3);
+    vec3 ink = light ? vec3(216.0, 237.0, 226.0) / 255.0 : vec3(40.0, 99.0, 78.0) / 255.0;
+    color = mix(color, ink, coverage * (light ? 0.55 : 0.42));
   }
   return color;
 }
@@ -218,7 +221,7 @@ export function createFieldGPU(canvas) {
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || "Field shader link failed");
   gl.deleteShader(vertex); gl.deleteShader(fragment);
   const uniform = name => gl.getUniformLocation(program, name);
-  const names = ["uVarianceField", "uDensityField", "uErrorField", "uGridSize", "uSurface", "uPass", "uMatrix", "uFlatRect", "uSpan", "uZScale", "uKind", "uLimit", "uPaintSize", "uDpr", "uRange", "uStopCount", "uStopPositions[0]", "uStopColors[0]", "uSupport", "uHighVariance", "uHighError", "uOverlap", "uSupportInk", "uVarianceInk", "uErrorInk", "uOverlapInk", "uHatchInk", "uHatch", "uDensityCutoff", "uVarianceThreshold", "uErrorThreshold", "uHasVariance", "uHasError"];
+  const names = ["uVarianceField", "uDensityField", "uErrorField", "uGridSize", "uSurface", "uPass", "uMatrix", "uFlatRect", "uSpan", "uZScale", "uKind", "uSqrtColor", "uLimit", "uPaintSize", "uDpr", "uRange", "uStopCount", "uStopPositions[0]", "uStopColors[0]", "uSupport", "uHighVariance", "uHighError", "uOverlap", "uSupportInk", "uVarianceInk", "uErrorInk", "uOverlapInk", "uHatchInk", "uHatch", "uDensityCutoff", "uVarianceThreshold", "uErrorThreshold", "uHasVariance", "uHasError"];
   const u = Object.fromEntries(names.map(name => [name, uniform(name)]));
   const quad = geometry(gl, 2), surface = geometry(gl, GRID_SIZE);
   const fields = Array.from({ length: 3 }, (_, unit) => {
@@ -268,6 +271,7 @@ export function createFieldGPU(canvas) {
       paletteKey = nextPalette;
     }
     gl.uniform1i(u.uGridSize, n); gl.uniform1i(u.uSurface, surfaceMode); gl.uniform1i(u.uKind, isOverlap ? 1 : 0);
+    gl.uniform1i(u.uSqrtColor, !isOverlap && spec.colorScale === "sqrt");
     gl.uniform1f(u.uSpan, frame.span); gl.uniform1f(u.uZScale, frame.span * .58 / spec.limit);
     gl.uniform1f(u.uLimit, spec.limit); gl.uniform1f(u.uPaintSize, Math.max(8, Math.round(frame.side / 8) * 8));
     gl.uniform1f(u.uDpr, canvas.width / frame.width); gl.uniform2fv(u.uRange, range);

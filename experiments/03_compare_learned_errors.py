@@ -9,7 +9,9 @@ held-out 오차, 21개 시점의 error map과 held-out 통계를 data/learned_er
 import argparse
 import copy
 import gzip
+import io
 from importlib import import_module
+from functools import partial
 import json
 from pathlib import Path
 import shutil
@@ -25,10 +27,12 @@ EPOCHS, BATCH_SIZE, LEARNING_RATE = 32, 512, 1e-3
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=DATA_DIR,
+    parser.add_argument("--data-dir", type=Path, default=None,
                         help="01·02의 출력을 읽고 03의 결과를 저장할 data 폴더")
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto",
                         help="auto는 CUDA를 사용할 수 있으면 GPU, 그 외에는 CPU를 사용한다.")
+    parser.add_argument("--target", choices=["bimodal", "asymmetric3", "asymmetric4"], default=None)
+    parser.add_argument("--evaluate-only", action="store_true", help="저장된 checkpoint로 21시점 연구 자료만 복원한다. 재학습하지 않는다.")
     return parser.parse_args()
 
 
@@ -44,6 +48,7 @@ from torch import nn
 module_prefix = f"{__package__}." if __package__ else ""
 setup = import_module(module_prefix + "01_compare_priors")
 exact_field = import_module(module_prefix + "02_inspect_local_variance").exact_field
+checkpoints = import_module(module_prefix + "checkpoint_io")
 
 
 def features(points, t, device):
@@ -51,7 +56,7 @@ def features(points, t, device):
     return torch.as_tensor(np.column_stack((points, time_column)), device=device, dtype=torch.float32)
 
 
-def load_pairs(samples, prior, device):
+def load_pairs(samples, prior, device, field_fn=exact_field):
     # 마지막 10,000쌍은 모든 모델의 held-out 평가에만 사용한다.
     x0, x1 = (samples[f"{prior}_{key}"].astype(np.float64) for key in ("x0", "x1"))
     t = samples[f"{prior}_t"].reshape(-1).astype(np.float64)
@@ -61,7 +66,7 @@ def load_pairs(samples, prior, device):
 
     u = x1 - x0
     xt = x0 + t[:, None] * u
-    exact_velocity = exact_field(xt, t, prior)["velocity"]
+    exact_velocity = field_fn(xt, t, prior)["velocity"]
     train = {
         "inputs": features(xt[:split], t[:split], device),
         "cfm": torch.as_tensor(u[:split], device=device, dtype=torch.float32),
@@ -155,14 +160,17 @@ def heldout_summary(variance, errors, time):
     return row
 
 
-def write_results(output, trained, history, heldout, axis, times, device):
+def write_results(output, trained, history, heldout, axis, times, device, field_fn=exact_field, target_id="bimodal", write_weights=True):
     (output / "frames").mkdir(parents=True)
     states = {}
     for prior, runs in trained.items():
         for seed, pair in runs.items():
             for name, model in pair.items():
                 states[f"{prior}_{name}_{seed}"] = {k: v.detach().cpu() for k, v in model.state_dict().items()}
-    torch.save(states, output / "models.pt")
+    if write_weights:
+        torch.save(states, output / "models.pt")
+        if target_id != "bimodal":
+            checkpoints.pack_checkpoint(output)
 
     # 격자에서는 seed 평균 error를, 같은 시간의 held-out 표본에서는 분포 통계를 구한다.
     xx, yy = np.meshgrid(axis, axis, indexing="xy")
@@ -176,7 +184,7 @@ def write_results(output, trained, history, heldout, axis, times, device):
         for prior, (x0, x1) in heldout.items():
             xt = (1 - time) * x0 + time * x1
             positions = np.concatenate((grid_points, xt))
-            field = exact_field(positions, time, prior)
+            field = field_fn(positions, time, prior)
             inputs = features(positions, time, device)
             density = field["density"][:n_grid]
             supported = density >= 0.01 * density.max()
@@ -215,20 +223,23 @@ def write_results(output, trained, history, heldout, axis, times, device):
         "batch_size": BATCH_SIZE, "learning_rate": LEARNING_RATE,
         "color_max": float(np.quantile(np.concatenate(supported_errors), 0.99)),
     }
+    if target_id != "bimodal":
+        index["target_id"] = target_id
     (output / "index.json").write_text(json.dumps(index, allow_nan=False, separators=(",", ":")), encoding="utf-8")
 
 
-def run(data_dir=DATA_DIR, device_name="auto"):
-    data_dir = Path(data_dir)
+def run(data_dir=None, device_name="auto", target_name=None, evaluate_only=False):
+    data_dir = Path(data_dir or (DATA_DIR if target_name in (None, "bimodal") else DATA_DIR / "targets" / target_name))
     prior_dir = data_dir / "prior_comparison"
     grid_path = data_dir / "local_variance" / "index.json"
     for path in (prior_dir / "setup.json", prior_dir / "samples.npz", grid_path):
         if not path.is_file():
             raise FileNotFoundError(f"{path} 파일이 필요하다. 01과 02를 먼저 실행한다.")
-    sample_setup = json.loads((prior_dir / "setup.json").read_text(encoding="utf-8"))
-    if sample_setup["priors"] != setup.PRIORS or sample_setup["target"] != setup.TARGET:
-        raise ValueError("현재 분포 설정에 맞게 01·02 데이터를 다시 생성한다.")
+    priors, target, target_id = setup.problem_from_setup(data_dir, target_name)
+    field_fn = partial(exact_field, priors=priors, target=target)
     grid = json.loads(grid_path.read_text(encoding="utf-8"))
+    if grid.get("target_id", "bimodal") != target_id:
+        raise ValueError("02의 격자와 01의 target이 일치하지 않는다.")
     axis, times = np.asarray(grid["axis"]), np.asarray(grid["times"])
     if device_name == "auto":
         device_name = "cuda" if torch.cuda.is_available() else "cpu"
@@ -237,15 +248,29 @@ def run(data_dir=DATA_DIR, device_name="auto"):
     device = torch.device(device_name)
     if device.type == "cpu":
         torch.set_num_threads(min(4, torch.get_num_threads()))
-    print(f"학습 장치 {device} · 모델 {len(setup.PRIORS) * len(OBJECTIVES) * len(SEEDS)}개 · 모델당 {EPOCHS} epochs")
+    action = "checkpoint 평가" if evaluate_only else f"모델당 {EPOCHS} epochs 학습"
+    print(f"Target {target_id} · 장치 {device} · 모델 {len(priors) * len(OBJECTIVES) * len(SEEDS)}개 · {action}", flush=True)
 
     trained, history, heldout = {}, {}, {}
+    if evaluate_only:
+        states = torch.load(io.BytesIO(checkpoints.checkpoint_bytes(data_dir / "learned_errors")), map_location=device, weights_only=True)
+        previous_index = json.loads((data_dir / "learned_errors/index.json").read_text())
+        history = previous_index["training_history"]["mean_error"]
     with np.load(prior_dir / "samples.npz", allow_pickle=False) as samples:
-        for prior in setup.PRIORS:
-            data, validation, heldout[prior] = load_pairs(samples, prior, device)
-            trained[prior], history[prior] = {}, {}
+        for prior in priors:
+            data, validation, heldout[prior] = load_pairs(samples, prior, device, field_fn)
+            trained[prior] = {}
+            if not evaluate_only:
+                history[prior] = {}
             for seed in SEEDS:
-                trained[prior][seed], history[prior][seed] = train_pair(data, validation, prior, seed, device)
+                if evaluate_only:
+                    trained[prior][seed] = {}
+                    for objective in OBJECTIVES:
+                        model = make_mlp().to(device).eval()
+                        model.load_state_dict(states[f"{prior}_{objective}_{seed}"], strict=True)
+                        trained[prior][seed][objective] = model
+                else:
+                    trained[prior][seed], history[prior][seed] = train_pair(data, validation, prior, seed, device)
 
     # data의 권한을 상속한 폴더에서 평가를 끝낸 뒤 기존 결과를 교체한다.
     destination = data_dir / "learned_errors"
@@ -253,7 +278,12 @@ def run(data_dir=DATA_DIR, device_name="auto"):
     workspace.mkdir()
     staged, previous = workspace / "new", workspace / "previous"
     try:
-        write_results(staged, trained, history, heldout, axis, times, device)
+        write_results(staged, trained, history, heldout, axis, times, device, field_fn, target_id, not evaluate_only)
+        if evaluate_only:
+            if (destination / "models.pt").exists():
+                shutil.copy2(destination / "models.pt", staged / "models.pt")
+            if (destination / "checkpoint").exists():
+                shutil.copytree(destination / "checkpoint", staged / "checkpoint")
         if destination.exists():
             destination.rename(previous)
         staged.rename(destination)
@@ -266,4 +296,4 @@ def run(data_dir=DATA_DIR, device_name="auto"):
 
 
 if __name__ == "__main__":
-    run(args.data_dir, args.device)
+    run(args.data_dir, args.device, args.target, args.evaluate_only)

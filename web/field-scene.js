@@ -1,13 +1,32 @@
-import { createSpatialSurface, flatProjection } from "./spatial-surface.js?v=smooth-time-1";
-import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=smooth-time-1";
+import { createSpatialSurface, flatProjection } from "./spatial-surface.js?v=asymmetric-targets-1";
+import { COLORS, FONT_FAMILY, VARIANCE_COLOR_STOPS, VARIANCE_GRADIENT } from "./theme.js?v=asymmetric-targets-1";
 
 const PRIORS = ["gaussian", "gmm"];
 const NAME = { gaussian: "Gaussian", gmm: "GMM" };
-const PAIR_COLORS = [["#7139c6", "#007b79"], ["#b45309", "#be185d"]];
+// Preserve the original four route colors, with distinct additions for T3/T4.
+// A route keeps its color when switching between target families.
+const PAIR_COLORS = [["#7139c6", "#007b79", "#315da8", "#687b17"], ["#b45309", "#be185d", "#526575", "#a92323"]];
+const pairColor = (source, target) => PAIR_COLORS[source]?.[target] || COLORS.gmm;
 const HEAT_COLOR = "#626d7c";
-// Dense export: max total variance over both priors and all 401 grids is
-// 10.72866. Keep the same zero-based range at every time.
-const VARIANCE_LIMIT = 12;
+// The catalog supplies a fixed bound per target, shared by both priors and all times. Legacy
+// manifests without that bound retain their original 0–12 range.
+const FALLBACK_VARIANCE_LIMIT = 12;
+const varianceLimit = index => Number.isFinite(Number(index?.variance_limit)) && Number(index.variance_limit) > 0
+  ? Number(index.variance_limit) : FALLBACK_VARIANCE_LIMIT;
+function scaleTicks(limit, colorScale = "linear") {
+  const nice = value => {
+    const power = 10 ** Math.floor(Math.log10(value));
+    return [1, 2, 2.5, 5, 10].map(step => step * power)
+      .reduce((best, candidate) => Math.abs(Math.log(candidate / value)) < Math.abs(Math.log(best / value)) ? candidate : best);
+  };
+  const values = colorScale === "sqrt"
+    ? [...new Set([0, ...[1, 2, 3].map(i => nice(limit * (i / 4) ** 2)), limit])].filter(value => value <= limit)
+    : Array.from({ length: 5 }, (_, i) => limit * i / 4);
+  return values.map(value => {
+    const position = colorScale === "sqrt" ? Math.sqrt(value / limit) : value / limit;
+    return `<span style="left:${100 * position}%">${Number(value.toFixed(2))}</span>`;
+  }).join("");
+}
 // One fixed spatial display multiplier for the raw conditional velocities.
 // Posterior changes opacity/width only, never the vector direction or length.
 const VECTOR_SCALE = .85;
@@ -34,7 +53,7 @@ function valuesAt(frame, index, pointIndex, prior) {
       const i = pointIndex * order.length + k;
       return { source, target, key: `${source}-${target}`, label: `S${source + 1} → T${target + 1}`, weight: field.weights[i],
         velocity: [field.pair_velocity[2 * i], field.pair_velocity[2 * i + 1]],
-        color: PAIR_COLORS[source]?.[target] || COLORS.gmm };
+        color: pairColor(source, target) };
     }),
   };
 }
@@ -126,7 +145,7 @@ function contextArrow(start, end, unitsPerPixel, targetOutside, radius) {
 }
 
 function routeMarkup(source, target) {
-  const color = PAIR_COLORS[source]?.[target] || COLORS.gmm;
+  const color = pairColor(source, target);
   return `<button type="button" class="field-route" data-route="${source}-${target}" data-source="${source}" data-target="${target}" style="--route-color:${color}" aria-label="Source ${source + 1}에서 Target ${target + 1}로 연결되는 조건부 속도 강조">
     <i class="field-route-swatch" aria-hidden="true"></i><span>S${source + 1}<span aria-hidden="true">→</span>T${target + 1}</span><span class="field-route-weight" aria-live="off">—</span></button>`;
 }
@@ -190,8 +209,12 @@ function drawVelocities(plane, point, values, axis, activePair = null) {
     const weight = Math.min(1, Math.max(0, pair.weight));
     const tip = plane.project(xx + VECTOR_SCALE * pair.velocity[0], yy + VECTOR_SCALE * pair.velocity[1], z), tx = tip.x, ty = tip.y;
     const highlighted = pair.key === activePair;
-    ctx.globalAlpha = activePair ? (highlighted ? 1 : .24) : .65 + .35 * Math.sqrt(weight);
-    arrow(plane, ox, oy, tx, ty, pair.color, 3 + 3 * weight + (highlighted ? 1.5 : 0));
+    const crowded = values.pairs.length > 4;
+    // Retain every positive-posterior route. With six/eight routes, use
+    // thinner low-probability strokes so they do not conceal the main paths.
+    ctx.globalAlpha = activePair ? (highlighted ? 1 : crowded ? .18 : .24) : crowded ? .22 + .78 * Math.sqrt(weight) : .65 + .35 * Math.sqrt(weight);
+    const width = crowded ? 1.8 + 4.2 * Math.sqrt(weight) : 3 + 3 * weight;
+    arrow(plane, ox, oy, tx, ty, pair.color, width + (highlighted ? 1.5 : 0));
   }
   ctx.globalAlpha = activePair ? .5 : 1;
   const meanTip = plane.project(xx + VECTOR_SCALE * values.mean[0], yy + VECTOR_SCALE * values.mean[1], z), mx = meanTip.x, my = meanTip.y;
@@ -258,7 +281,7 @@ export function createFieldScene(host, controls) {
     <div class="field-body" inert>
       <div class="field-maps">${PRIORS.map(figureMarkup).join("")}</div>
       <div class="field-footer">
-        <div class="field-scale" aria-label="분산 색상 범위 0부터 12, 두 prior와 모든 시간에 공통"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${[0, 3, 6, 9, VARIANCE_LIMIT].map(value => `<span style="left:${100 * value / VARIANCE_LIMIT}%">${value}</span>`).join("")}</div></div><span class="field-scale-fixed">고정 범위</span></div>
+        <div class="field-scale" aria-label="분산 색상 범위 0부터 12, 선택한 타깃의 두 prior와 모든 시간에 공통"><span>분산</span><div class="field-scale-ramp" aria-hidden="true"><i></i><div class="field-scale-ticks">${scaleTicks(FALLBACK_VARIANCE_LIMIT)}</div></div><span class="field-scale-fixed">타깃별 고정</span></div>
         <span class="field-coords" aria-live="off"></span>
       </div>
       <div class="field-legend">
@@ -294,7 +317,7 @@ export function createFieldScene(host, controls) {
     if (current && entries.some(entry => entry.isIntersecting)) controls.invalidate();
   });
   for (const { node } of maps.values()) for (const selector of [".field-components", ".field-surface"]) panelObserver.observe(node.querySelector(selector));
-  let routeSetup = null, hoveredRoute = null, focusedRoute = null;
+  let routeSetup = null, routeIndex = null, hoveredRoute = null, focusedRoute = null, shownVarianceKey = null;
   const activeRoute = () => hoveredRoute || focusedRoute;
   function setRoute(kind, route) {
     if (kind === "hover") hoveredRoute = route; else focusedRoute = route;
@@ -302,10 +325,18 @@ export function createFieldScene(host, controls) {
   }
   const contextCache = new Map(), endpointImages = new Map(), contextParts = new Map(), contextRenderKeys = new Map();
   function ensureRoutes(setup, index) {
-    if (!setup || routeSetup === setup) return;
-    routeSetup = setup; contextCache.clear(); endpointImages.clear(); contextParts.clear(); contextRenderKeys.clear();
+    if (!setup || (routeSetup === setup && routeIndex === index)) return;
+    cancelPendingPoint();
+    hoveredRoute = null; focusedRoute = null;
+    const previousPlots = Object.fromEntries(PRIORS.map(prior => [prior, contextParts.get(prior)?.current.svg]));
+    const focusedElement = host.ownerDocument.activeElement;
+    routeSetup = setup; routeIndex = index;
+    contextCache.clear(); endpointImages.clear(); contextParts.clear(); contextRenderKeys.clear();
+    const maxPairs = Math.max(...PRIORS.map(prior => index.pair_order[prior].length));
     for (const [prior, { node }] of maps) {
       const componentHost = node.querySelector(".field-components");
+      componentHost.style.setProperty("--field-route-rows", Math.ceil(maxPairs / 4));
+      componentHost.style.setProperty("--field-route-rows-narrow", Math.ceil(maxPairs / 2));
       componentHost.innerHTML = contextMarkup(prior, index.pair_order[prior]);
       const parts = {};
       for (const stage of CONTEXT_STAGES) {
@@ -318,6 +349,8 @@ export function createFieldScene(host, controls) {
       }
       contextParts.set(prior, parts);
       const currentPlot = componentHost.querySelector('[data-context-plot="current"]');
+      if (selectionCanvas === previousPlots[prior]) selectionCanvas = currentPlot;
+      if (focusedElement === previousPlots[prior]) currentPlot.focus({ preventScroll: true });
       bindPointInput(currentPlot, { mode: "flat", dragging: false, hitPoint: event => {
         const matrix = currentPlot.getScreenCTM();
         if (!matrix || !current?.localIndex) return null;
@@ -373,8 +406,9 @@ export function createFieldScene(host, controls) {
       const x0 = xx - time * pair.velocity[0], y0 = yy - time * pair.velocity[1];
       const x1 = xx + (1 - time) * pair.velocity[0], y1 = yy + (1 - time) * pair.velocity[1];
       const start = plotPoint(x0, y0), end = plotPoint(x1, y1);
-      const highlighted = selected?.key === pair.key, opacity = selected ? (highlighted ? 1 : .12) : .5 + .45 * Math.sqrt(pair.weight);
-      const width = 2.2 + 1.5 * pair.weight + (highlighted ? .6 : 0), radius = highlighted ? 2.7 : 2.3;
+      const highlighted = selected?.key === pair.key, crowded = details.pairs.length > 4, weight = Math.max(0, Math.min(1, pair.weight));
+      const opacity = selected ? (highlighted ? 1 : .12) : crowded ? .2 + .75 * Math.sqrt(weight) : .5 + .45 * Math.sqrt(weight);
+      const width = (crowded ? 1.6 + 2.1 * Math.sqrt(weight) : 2.2 + 1.5 * weight) + (highlighted ? .6 : 0), radius = highlighted ? 2.7 : 2.3;
       const sourceOutside = Math.abs(x0) > extent || Math.abs(y0) > extent;
       const targetOutside = Math.abs(x1) > extent || Math.abs(y1) > extent;
       if ((sourceOutside || targetOutside) && (!selected || highlighted)) outside = true;
@@ -416,7 +450,7 @@ export function createFieldScene(host, controls) {
     for (const endpoint of ["source", "target"]) for (const component of node.querySelectorAll(`[data-endpoint="${endpoint}"] [data-component]`)) {
       const highlight = selected && Number(component.dataset.component) === selected[endpoint];
       component.classList.toggle("is-active", Boolean(highlight));
-      component.style.setProperty("--component-color", highlight ? PAIR_COLORS[selected.source][selected.target] : "#7b8494");
+      component.style.setProperty("--component-color", highlight ? pairColor(selected.source, selected.target) : "#7b8494");
     }
   }
 
@@ -449,14 +483,15 @@ export function createFieldScene(host, controls) {
     if (!ready || pointPinned || view.dragging) return;
     const point = view.hitPoint(event);
     if (!point) return;
-    pendingPoint = point;
+    pendingPoint = { point, setup: current.setup, index: current.localIndex };
     if (hoverFrame) return;
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0;
       const next = pendingPoint; pendingPoint = null;
-      if (!ready || pointPinned || !next || (next.ix === current.point.ix && next.iy === current.point.iy)) return;
+      if (!ready || pointPinned || !next || next.setup !== current.setup || next.index !== current.localIndex
+        || (next.point.ix === current.point.ix && next.point.iy === current.point.iy)) return;
       announceKeyboard = false;
-      controls.setPoint(next);
+      controls.setPoint(next.point);
     });
   }
 
@@ -524,6 +559,18 @@ export function createFieldScene(host, controls) {
     find(".field-body").inert = !ready;
     if (!ready) { cancelPendingPoint(); find(".field-loading").textContent = ctx.error ? "지도를 불러오지 못했습니다." : "지도를 불러오는 중…"; return; }
     ensureRoutes(ctx.setup, index);
+    const limit = varianceLimit(index), colorScale = index.variance_color_scale === "sqrt" ? "sqrt" : "linear";
+    const varianceKey = `${limit}/${colorScale}`;
+    if (shownVarianceKey !== varianceKey) {
+      find(".field-scale-ticks").innerHTML = scaleTicks(limit, colorScale);
+      const description = `분산 색상 범위 0부터 ${limit}, 선택한 타깃의 두 prior와 모든 시간에 공통. ${colorScale === "sqrt" ? "색은 제곱근 눈금이며, 높이와 수치는 원래 분산입니다." : "색상은 선형 눈금입니다."}`;
+      find(".field-scale").setAttribute("aria-label", description);
+      find(".field-scale").title = description;
+      find(".field-scale-fixed").textContent = colorScale === "sqrt" ? "색: 제곱근 눈금" : "타깃별 고정";
+      host.dataset.varianceLimit = String(limit);
+      host.dataset.varianceColorScale = colorScale;
+      shownVarianceKey = varianceKey;
+    }
     const pointIndex = point.iy * index.axis.length + point.ix;
     const details = Object.fromEntries(PRIORS.map(prior => [prior, valuesAt(frame, index, pointIndex, prior)]));
     // The marginal source/target shapes and coordinate scale must not move
@@ -537,7 +584,7 @@ export function createFieldScene(host, controls) {
       const mapRect = node.querySelector(".field-surface").getBoundingClientRect();
       const contextVisible = visibleRect(node.querySelector(".field-components").getBoundingClientRect()), mapVisible = visibleRect(mapRect);
       node.dataset.mapVisible = String(mapVisible); node.dataset.contextVisible = String(contextVisible);
-      const plane = mapVisible ? view.render({ axis: index.axis, values: frame[prior].variance, limit: VARIANCE_LIMIT, kind: "variance", color: HEAT_COLOR, colorStops: VARIANCE_COLOR_STOPS, mode, camera, point, playing: Boolean(ctx.playing) }) : null;
+      const plane = mapVisible ? view.render({ axis: index.axis, values: frame[prior].variance, limit, kind: "variance", color: HEAT_COLOR, colorStops: VARIANCE_COLOR_STOPS, colorScale, mode, camera, point, playing: Boolean(ctx.playing) }) : null;
       const active = activeRoute(), activeKey = active?.prior === prior ? active.key : null;
       const activePair = details[prior].pairs.find(pair => pair.key === activeKey);
       node.querySelector(".field-main-route-key").classList.toggle("is-active", Boolean(activePair && plane?.mode === "flat"));

@@ -1,5 +1,5 @@
-import { COLORS, FONT_FAMILY } from "./theme.js?v=smooth-time-1";
-import { scatter } from "./plots.js?v=smooth-time-1";
+import { COLORS, FONT_FAMILY } from "./theme.js?v=asymmetric-targets-1";
+import { scatter } from "./plots.js?v=asymmetric-targets-1";
 
 // Independent Gaussian mixture interpolation on the experiment grid.
 const contourCache = new WeakMap();
@@ -144,7 +144,7 @@ function drawDensity(canvas,axis,values,zMax,color,camera,contours,dpr=1){
 export function createPriorView(host,controls={}){
   const $=s=>host.querySelector(s),canvases=["gaussian","gmm"].map(prior=>({prior,canvas:$("#scatter-"+prior)}));
   const presets={iso:{az:-.78,el:.58},top:{az:0,el:Math.PI/2},side:{az:-.78,el:.16}};
-  let mode="density",view="iso",camera={...presets.iso},lastSetup=null,lastIndex=null,zMax=1,drag=null,current=null,frame=0,lastKey="",lastDensity=null;
+  let mode="density",view="iso",camera={...presets.iso},lastSetup=null,lastIndex=null,lastDensityMax=null,zMax=1,drag=null,current=null,frame=0,lastKey="",lastDensity=null;
   const fallbackFrames=new Map();
   function schedule(){cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(current)render(current);});}
   function sync(){
@@ -172,8 +172,10 @@ export function createPriorView(host,controls={}){
     current=state;
     if(controls.isVisible&&!controls.isVisible("priors"))return;
     if(!state.setup||!state.localIndex)return;
-    if(lastSetup!==state.setup||lastIndex!==state.localIndex){
-      zMax=densityLimit(state.setup,state.localIndex);lastSetup=state.setup;lastIndex=state.localIndex;
+    if(lastSetup!==state.setup||lastIndex!==state.localIndex||!Object.is(lastDensityMax,state.localIndex.density_max)){
+      // Target switches clear both analytic fallback frames and draw keys.
+      // A catalog-wide bound may also arrive on the existing index object.
+      zMax=densityLimit(state.setup,state.localIndex);lastSetup=state.setup;lastIndex=state.localIndex;lastDensityMax=state.localIndex.density_max;
       fallbackFrames.clear();lastKey="";lastDensity=null;
     }
     const axis=state.localIndex.axis,contours=$("#contours").checked,dpr=Math.min(window.devicePixelRatio||1,2),source=state.fieldFrame;

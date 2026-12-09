@@ -18,22 +18,24 @@ export function makeVarianceTexture(spec, sample) {
   const minimum = Math.min(...spec.values), maximum = Math.max(...spec.values);
   // A constant field has no isolines. In particular, V=2 at t=1 must remain
   // a uniform plane rather than being painted as one large contour.
-  const levels = [2, 4, 6, 8, 10].filter(level => minimum < level && level < maximum);
+  const sqrtColor = spec.colorScale === "sqrt";
+  const levels = [1, 2, 3, 4, 5].map(step => ({ value: spec.limit * step / 6, light: step >= (sqrtColor ? 2 : 3) }))
+    .filter(level => minimum < level.value && level.value < maximum);
   const darkInk = rgb("#28634e"), lightInk = rgb("#d8ede2");
   for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
     const value = sample(spec.values, n, (col + .5) / size, 1 - (row + .5) / size);
-    const t = clamp(value.value / spec.limit);
+    const linear = clamp(value.value / spec.limit), t = sqrtColor ? Math.sqrt(linear) : linear;
     let segment = 0;
     while (segment < stops.length - 2 && t > stops[segment + 1][0]) segment++;
     const [a, low] = stops[segment], [b, high] = stops[segment + 1];
     const fraction = clamp((t - a) / (b - a));
     const color = low.map((channel, k) => channel + (high[k] - channel) * fraction);
-    if (value.gradient > 1e-10) for (const level of levels) {
+    if (value.gradient > 1e-10) for (const { value: level, light } of levels) {
       const distance = Math.abs(value.value - level) * paintSize / value.gradient;
       const coverage = 1 - smooth(.05, .95, distance);
       if (!coverage) continue;
-      const ink = level >= 6 ? lightInk : darkInk;
-      const opacity = coverage * (level >= 6 ? .55 : .42);
+      const ink = light ? lightInk : darkInk;
+      const opacity = coverage * (light ? .55 : .42);
       for (let k = 0; k < 3; k++) color[k] += (ink[k] - color[k]) * opacity;
     }
     const offset = (row * size + col) * 4;

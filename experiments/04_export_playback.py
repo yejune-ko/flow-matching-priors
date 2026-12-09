@@ -9,6 +9,7 @@ import argparse
 from datetime import datetime, timezone
 import gzip
 import hashlib
+import io
 from importlib import import_module
 import json
 from pathlib import Path
@@ -30,17 +31,20 @@ COEFFICIENT_FIELDS = [
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    parser.add_argument("--data-dir", type=Path, default=None)
+    parser.add_argument("--target", choices=["bimodal", "asymmetric3", "asymmetric4"], default=None)
     parser.add_argument("--output-dir", type=Path, default=None,
                         help="기본값: <data-dir>/playback; 기존 01~03 폴더는 덮어쓸 수 없다.")
     parser.add_argument("--time-steps", type=int, default=400,
                         help="[0,1] 시간 구간 수. 출력 시점 수는 이 값+1이다.")
     parser.add_argument("--chunk-size", type=int, default=5,
                         help="한 압축 파일에 담을 연속 시점 수")
+    parser.add_argument("--max-chunk-bytes", type=int, default=205_000,
+                        help="압축 크기 상한. 넘으면 시간 구간을 나누어 다시 무손실 압축한다.")
     parser.add_argument("--threads", type=int, default=4,
                         help="CPU PyTorch intra-op thread 수")
     args = parser.parse_args()
-    for name in ("time_steps", "chunk_size", "threads"):
+    for name in ("time_steps", "chunk_size", "max_chunk_bytes", "threads"):
         if getattr(args, name) < 1:
             parser.error(f"--{name.replace('_', '-')}는 양의 정수여야 한다.")
     return args
@@ -55,6 +59,7 @@ import torch
 module_prefix = f"{__package__}." if __package__ else ""
 local = import_module(module_prefix + "02_inspect_local_variance")
 learned = import_module(module_prefix + "03_compare_learned_errors")
+bootstrap = import_module(module_prefix + "bootstrap_io")
 
 
 def sha256(path):
@@ -73,11 +78,13 @@ def significant7(values):
                        dtype=np.float64, count=values.size).reshape(values.shape)
 
 
-def pair_coefficients(t, prior):
+def pair_coefficients(t, prior, priors=None, target=None):
     """b_ij(x,t)=A_ij(t)x+c_ij(t)의 정확한 Gaussian conditioning 계수."""
-    source, target = local.PRIORS[prior], local.TARGET
+    priors = local.PRIORS if priors is None else priors
+    target = local.TARGET if target is None else target
+    source = priors[prior]
     result = []
-    for i, j in local.pair_order(prior):
+    for i, j in local.pair_order(prior, priors, target):
         mu0, mu1 = np.asarray(source["means"][i]), np.asarray(target["means"][j])
         cov0, cov1 = np.asarray(source["covariances"][i]), np.asarray(target["covariances"][j])
         mean = (1 - t) * mu0 + t * mu1
@@ -142,12 +149,12 @@ def spatial_masks(density, variance, errors):
     return {"support": support, "high_variance": high_v, "high_error": high_e, "overlap": high_v & high_e}
 
 
-def load_inputs(data_dir):
+def load_inputs(data_dir, target_name=None):
     local_index = json.loads((data_dir / "local_variance/index.json").read_text())
     learned_index = json.loads((data_dir / "learned_errors/index.json").read_text())
-    setup = json.loads((data_dir / "prior_comparison/setup.json").read_text())
-    if setup["priors"] != local.PRIORS or setup["target"] != local.TARGET:
-        raise ValueError("setup.json과 02의 source/target 정의가 다르다.")
+    priors, target, target_id = local.setup.problem_from_setup(data_dir, target_name)
+    if local_index.get("target_id", "bimodal") != target_id or learned_index.get("target_id", "bimodal") != target_id:
+        raise ValueError("01~03의 target이 서로 다르다.")
     if local_index["axis"] != learned_index["axis"] or local_index["times"] != learned_index["times"]:
         raise ValueError("02와 03의 연구 격자/시각이 서로 다르다.")
     axis = np.asarray(local_index["axis"], dtype=np.float64)
@@ -155,7 +162,8 @@ def load_inputs(data_dir):
         raise ValueError("공간 격자는 유한한 증가 수열이어야 한다.")
     xx, yy = np.meshgrid(axis, axis, indexing="xy")
     points = np.column_stack((xx.ravel(), yy.ravel()))
-    states = torch.load(data_dir / "learned_errors/models.pt", map_location="cpu", weights_only=True)
+    checkpoint = learned.checkpoints.checkpoint_bytes(data_dir / "learned_errors")
+    states = torch.load(io.BytesIO(checkpoint), map_location="cpu", weights_only=True)
     expected = {f"{p}_{o}_{seed}" for p in PRIORS for o in OBJECTIVES for seed in learned.SEEDS}
     if set(states) != expected:
         raise ValueError("models.pt에 필요한 12개의 모델이 정확히 들어 있어야 한다.")
@@ -174,17 +182,20 @@ def load_inputs(data_dir):
                               for key in ("x0", "x1")) for prior in PRIORS}
     if any(len(tails[p][0]) != padding for p in PRIORS):
         raise ValueError("기존 평가 batch를 복원할 held-out 표본이 부족하다.")
-    return local_index, learned_index, axis, points, models, tails
+    problem = {"priors": priors, "target": target, "target_id": target_id,
+               "model_sha256": hashlib.sha256(checkpoint).hexdigest()}
+    return local_index, learned_index, axis, points, models, tails, problem
 
 
 @torch.inference_mode()
-def evaluate_time(t, points, models, tails):
+def evaluate_time(t, points, models, tails, problem=None):
+    problem = problem or {"priors": local.PRIORS, "target": local.TARGET}
     coefficients, analytic, errors = {}, {}, []
     for prior in PRIORS:
-        coefficients[prior] = pair_coefficients(t, prior)
+        coefficients[prior] = pair_coefficients(t, prior, problem["priors"], problem["target"])
         analytic[prior] = reconstruct(points, coefficients[prior])
         # Exact reference is evaluated anew at each time, never interpolated.
-        truth = local.exact_field(points, t, prior)["velocity"]
+        truth = local.exact_field(points, t, prior, priors=problem["priors"], target=problem["target"])["velocity"]
         if not np.allclose(analytic[prior]["velocity"], truth, rtol=1e-12, atol=1e-12):
             raise FloatingPointError(f"affine 계수와 exact velocity 불일치: {prior}, t={t}")
         x0, x1 = tails[prior]
@@ -205,12 +216,13 @@ def evaluate_time(t, points, models, tails):
     return coefficients, analytic, np.stack(errors)
 
 
-def validate_original_time(data_dir, old_index, time_value, analytic, errors, points, coefficients, local_index, learned_index):
+def validate_original_time(data_dir, old_index, time_value, analytic, errors, points, coefficients, local_index, learned_index, problem=None):
+    problem = problem or {"priors": local.PRIORS, "target": local.TARGET}
     original_field = json.loads((data_dir / "local_variance" / local_index["frames"][old_index]).read_text())
     original_error = json.loads(gzip.decompress((data_dir / "learned_errors" / learned_index["frames"][old_index]).read_bytes()))
     record = {"time": float(time_value), "original_index": old_index, "fields": {}}
     for prior_i, prior in enumerate(PRIORS):
-        exact = local.exact_field(points, time_value, prior)
+        exact = local.exact_field(points, time_value, prior, priors=problem["priors"], target=problem["target"])
         reconstructed = reconstruct(points, coefficients[prior])
         for name in reconstructed:
             if not np.allclose(reconstructed[name], exact[name], rtol=1e-11, atol=1e-11):
@@ -293,6 +305,19 @@ def write_chunk(output, start, frames, sequence):
             "compressed_byte_length": len(compressed), "sha256": digest}
 
 
+def write_bounded_chunks(output, start, frames, sequence, max_bytes):
+    chunk = write_chunk(output, start, frames, sequence)
+    if chunk["compressed_byte_length"] <= max_bytes:
+        return [chunk]
+    (output / chunk["path"]).unlink()
+    if len(frames) == 1:
+        raise ValueError("한 시점의 오차 데이터가 --max-chunk-bytes보다 크다.")
+    middle = len(frames) // 2
+    left = write_bounded_chunks(output, start, frames[:middle], sequence, max_bytes)
+    right = write_bounded_chunks(output, start + middle, frames[middle:], sequence + len(left), max_bytes)
+    return left + right
+
+
 README = """# Dense playback data
 
 Generated by `python experiments/04_export_playback.py`. The default
@@ -311,9 +336,11 @@ high-variance, high-error and intersection mask is unchanged.
 ## Bootstrap: `index.json.gz`
 
 One gzip-compressed UTF-8 JSON document uses `format: 1` and contains `axis`,
-`times`, `pair_order`, `coefficients`, `density_max`, `initial_selection`,
+`times`, `pair_order`, `coefficients`, `density_max`, `variance_max`, `initial_selection`,
 `errors` and `provenance`. `density_max` is the maximum sampled marginal
-density across every exported time, prior and grid point. The web scene rounds
+density across every exported time, prior and grid point; `variance_max` gives
+the corresponding maximum conditional velocity variance. `target_id` identifies
+the target setup used for the complete experiment. The web scene rounds
 this upward for its fixed density height range. `initial_selection.time_index`
 is the time closest to 0.6; spatial indices keep the original selected point.
 
@@ -348,6 +375,8 @@ each field is row-major, with grid index `iy*axis.length+ix`.
 Values are rounded to seven significant decimal digits before Float32 packing.
 The default chunk contains five consecutive frames, keeping each compressed
 request small while allowing adjacent frames to share temporal compression.
+`--max-chunk-bytes` (default 205,000) splits any oversized chunk again without
+changing the Float32 payload; chunk counts may therefore vary.
 
 `encoding: "temporal-delta2-zigzag-byte-shuffle-gzip"` is lossless. Within each
 chunk, interpret Float32 **bit patterns** as Uint32, keeping field/point order:
@@ -382,22 +411,24 @@ Only `data/playback/` is replaced after a successful, validated export.
 
 def run(args):
     started = time.perf_counter()
-    data_dir = args.data_dir.resolve()
+    data_dir = Path(args.data_dir or (DATA_DIR if args.target in (None, "bimodal") else DATA_DIR / "targets" / args.target)).resolve()
     output = (args.output_dir or data_dir / "playback").resolve()
     protected = [data_dir / name for name in ("prior_comparison", "local_variance", "learned_errors")]
     if output == data_dir or any(output == p or output in p.parents or p in output.parents for p in protected):
         raise ValueError("01~03의 기존 연구 데이터 안에는 출력할 수 없다.")
-    if output.exists() and not (output / "index.json.gz").is_file():
+    if output.exists() and not any((output / name).is_file() for name in ("index.json.gz", "index.transport.json")):
         raise ValueError("기존 출력 폴더에 playback index가 없으므로 덮어쓰지 않는다.")
     torch.set_num_threads(args.threads)
     paths = [data_dir / "prior_comparison/setup.json", data_dir / "prior_comparison/samples.npz",
-             data_dir / "local_variance/index.json", data_dir / "learned_errors/index.json",
-             data_dir / "learned_errors/models.pt"]
+             data_dir / "local_variance/index.json", data_dir / "learned_errors/index.json"]
+    if (data_dir / "learned_errors/models.pt").exists():
+        paths.append(data_dir / "learned_errors/models.pt")
+    paths.extend(sorted((data_dir / "learned_errors/checkpoint").glob("*")))
     # Include every original frame to ensure the export is strictly read-only there.
     paths.extend(sorted((data_dir / "local_variance/frames").glob("*.json")))
     paths.extend(sorted((data_dir / "learned_errors/frames").glob("*.json.gz")))
     input_hashes = {str(path.relative_to(data_dir)): sha256(path) for path in paths}
-    local_index, learned_index, axis, points, models, tails = load_inputs(data_dir)
+    local_index, learned_index, axis, points, models, tails, problem = load_inputs(data_dir, args.target)
     times = np.linspace(0, 1, args.time_steps + 1)
     baseline_by_dense = {}
     for original_i, t in enumerate(local_index["times"]):
@@ -410,29 +441,48 @@ def run(args):
         stage = Path(temp) / "playback"
         (stage / "chunks").mkdir(parents=True)
         coefficient_frames, chunks, pending, validation = [], [], [], []
+        payload_hash = hashlib.sha256()
         density_max, variance_max = 0., 0.
+        prior_ranges = {prior: {"density_max": 0., "variance_max": 0., "hdr95_variance_max": 0.,
+                                "grid_probability_mass_range": [float("inf"), 0.]}
+                        for prior in PRIORS}
+        grid_cell_area = float((axis[1] - axis[0])**2)
         for i, t in enumerate(times):
-            coefficients, analytic, errors = evaluate_time(float(t), points, models, tails)
+            coefficients, analytic, errors = evaluate_time(float(t), points, models, tails, problem)
+            payload_hash.update(errors.astype("<f4", copy=False).tobytes())
             coefficient_frames.append({prior: coefficients[prior].tolist() for prior in PRIORS})
             density_max = max(density_max, *(float(analytic[p]["density"].max()) for p in PRIORS))
             variance_max = max(variance_max, *(float(analytic[p]["variance"].max()) for p in PRIORS))
+            for prior in PRIORS:
+                field, ranges = analytic[prior], prior_ranges[prior]
+                density = significant7(field["density"])
+                ordered = np.sort(density)[::-1]
+                cutoff = ordered[min(len(ordered) - 1, int(np.searchsorted(np.cumsum(ordered), .95 * ordered.sum())))]
+                support = density >= cutoff
+                ranges["density_max"] = max(ranges["density_max"], float(field["density"].max()))
+                ranges["variance_max"] = max(ranges["variance_max"], float(field["variance"].max()))
+                ranges["hdr95_variance_max"] = max(ranges["hdr95_variance_max"], float(field["variance"][support].max()))
+                mass = float(field["density"].sum() * grid_cell_area)
+                ranges["grid_probability_mass_range"][0] = min(ranges["grid_probability_mass_range"][0], mass)
+                ranges["grid_probability_mass_range"][1] = max(ranges["grid_probability_mass_range"][1], mass)
             if i in baseline_by_dense:
                 record = validate_original_time(data_dir, baseline_by_dense[i], t, analytic, errors,
-                                                points, coefficients, local_index, learned_index)
+                                                points, coefficients, local_index, learned_index, problem)
                 record["dense_index"] = i
                 validation.append(record)
             pending.append(errors)
             if len(pending) == args.chunk_size or i == len(times) - 1:
-                chunks.append(write_chunk(stage, i + 1 - len(pending), pending, len(chunks)))
+                chunks.extend(write_bounded_chunks(stage, i + 1 - len(pending), pending, len(chunks), args.max_chunk_bytes))
                 pending.clear()
-                print(f"Playback · {i+1}/{len(times)} times · {time.perf_counter()-started:.1f}s", flush=True)
+                if (i + 1) % 20 == 0 or i == len(times) - 1:
+                    print(f"Playback · {i+1}/{len(times)} times · {time.perf_counter()-started:.1f}s", flush=True)
         # Nonmultiples of 20 still receive a full original-21-time validation.
         checked = {row["original_index"] for row in validation}
         for old_i, t in enumerate(local_index["times"]):
             if old_i not in checked:
-                coefficients, analytic, errors = evaluate_time(t, points, models, tails)
+                coefficients, analytic, errors = evaluate_time(t, points, models, tails, problem)
                 record = validate_original_time(data_dir, old_i, t, analytic, errors, points,
-                                                coefficients, local_index, learned_index)
+                                                coefficients, local_index, learned_index, problem)
                 record["dense_index"] = None
                 validation.append(record)
         validation.sort(key=lambda row: row["original_index"])
@@ -447,15 +497,20 @@ def run(args):
             "coefficient_reference_tolerance": {"rtol": 1e-11, "atol": 1e-11},
             "checkpoint_reevaluation_tolerance": {"rtol": 5e-4, "atol": 5e-5},
             "chunk_roundtrip": "all Float32 bit patterns preserved by temporal-delta2/zigzag/byte-shuffle/gzip",
+            "float32_payload_sha256": payload_hash.hexdigest(),
             "density_max": density_max, "variance_max": variance_max, "times": validation,
+            "prior_ranges": prior_ranges,
         }
         (stage / "validation.json").write_bytes(json_bytes(report) + b"\n")
         selection = local_index["opposition_examples"]["opposed"]
         manifest = {
-            "format": 1, "axis": axis.tolist(), "times": times.tolist(),
-            "pair_order": {p: local.pair_order(p) for p in PRIORS},
+            "format": 1, "target_id": problem["target_id"], "axis": axis.tolist(), "times": times.tolist(),
+            "pair_order": {p: local.pair_order(p, problem["priors"], problem["target"]) for p in PRIORS},
             "coefficient_fields": COEFFICIENT_FIELDS, "coefficients": coefficient_frames,
             "density_max": density_max,
+            "variance_max": variance_max,
+            "hdr95_variance_max": max(ranges["hdr95_variance_max"] for ranges in prior_ranges.values()),
+            "prior_ranges": prior_ranges,
             "initial_selection": {"time_index": int(np.argmin(np.abs(times - .6))),
                                   "ix": selection["ix"], "iy": selection["iy"]},
             "errors": {"fields": FIELDS, "dtype": "float32-le", "encoding": ERROR_ENCODING,
@@ -464,16 +519,20 @@ def run(args):
                 "producer": "experiments/04_export_playback.py", "generator_sha256": sha256(Path(__file__)),
                 "generated_utc": datetime.now(timezone.utc).isoformat(),
                 "time_steps": args.time_steps, "time_count": len(times), "chunk_size": args.chunk_size,
-                "model_sha256": input_hashes["learned_errors/models.pt"], "input_sha256": input_hashes,
+                "max_chunk_bytes": args.max_chunk_bytes,
+                "model_sha256": problem["model_sha256"], "input_sha256": input_hashes,
                 "seeds": list(learned.SEEDS), "torch_version": torch.__version__, "numpy_version": np.__version__,
                 "device": "cpu", "threads": args.threads, "retrained": False, "interpolated_errors": False,
                 "error_encoding": ERROR_ENCODING, "packing_preserves_float32_bits": True,
+                "float32_payload_sha256": payload_hash.hexdigest(), "target_id": problem["target_id"],
                 "error_definition": "mean over seeds of squared Euclidean error against exact velocity",
                 "validation": "validation.json", "all_original_masks_unchanged": True,
             },
         }
         (stage / "index.json.gz").write_bytes(gzip.compress(json_bytes(manifest), compresslevel=9, mtime=0))
         (stage / "README.md").write_text(README, encoding="utf-8")
+        if problem["target_id"] != "bimodal":
+            bootstrap.write_transport(stage)
         backup = Path(temp) / "previous"
         if output.exists():
             output.rename(backup)
