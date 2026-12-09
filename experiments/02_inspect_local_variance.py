@@ -165,7 +165,7 @@ if __name__ == "__main__":
     parser.add_argument("--data-dir", type=Path, default=None)
     parser.add_argument("--target", choices=setup.TARGETS, default=None)
     args = parser.parse_args()
-    data_dir = args.data_dir or (DATA_DIR if args.target in (None, "bimodal") else DATA_DIR / "targets" / args.target)
+    data_dir = args.data_dir or DATA_DIR / "retrained" / (args.target or "bimodal")
     priors, target, identity = setup.problem_from_setup(data_dir, args.target)
     output = args.output_dir or data_dir / "local_variance"
     export_grid(output, priors=priors, target=target, target_id=identity)

@@ -411,7 +411,7 @@ Only `data/playback/` is replaced after a successful, validated export.
 
 def run(args):
     started = time.perf_counter()
-    data_dir = Path(args.data_dir or (DATA_DIR if args.target in (None, "bimodal") else DATA_DIR / "targets" / args.target)).resolve()
+    data_dir = Path(args.data_dir or DATA_DIR / "retrained" / (args.target or "bimodal")).resolve()
     output = (args.output_dir or data_dir / "playback").resolve()
     protected = [data_dir / name for name in ("prior_comparison", "local_variance", "learned_errors")]
     if output == data_dir or any(output == p or output in p.parents or p in output.parents for p in protected):
@@ -531,8 +531,7 @@ def run(args):
         }
         (stage / "index.json.gz").write_bytes(gzip.compress(json_bytes(manifest), compresslevel=9, mtime=0))
         (stage / "README.md").write_text(README, encoding="utf-8")
-        if problem["target_id"] != "bimodal":
-            bootstrap.write_transport(stage)
+        bootstrap.write_transport(stage)
         backup = Path(temp) / "previous"
         if output.exists():
             output.rename(backup)

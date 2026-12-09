@@ -169,8 +169,7 @@ def write_results(output, trained, history, heldout, axis, times, device, field_
                 states[f"{prior}_{name}_{seed}"] = {k: v.detach().cpu() for k, v in model.state_dict().items()}
     if write_weights:
         torch.save(states, output / "models.pt")
-        if target_id != "bimodal":
-            checkpoints.pack_checkpoint(output)
+        checkpoints.pack_checkpoint(output)
 
     # 격자에서는 seed 평균 error를, 같은 시간의 held-out 표본에서는 분포 통계를 구한다.
     xx, yy = np.meshgrid(axis, axis, indexing="xy")
@@ -229,7 +228,7 @@ def write_results(output, trained, history, heldout, axis, times, device, field_
 
 
 def run(data_dir=None, device_name="auto", target_name=None, evaluate_only=False):
-    data_dir = Path(data_dir or (DATA_DIR if target_name in (None, "bimodal") else DATA_DIR / "targets" / target_name))
+    data_dir = Path(data_dir or DATA_DIR / "retrained" / (target_name or "bimodal"))
     prior_dir = data_dir / "prior_comparison"
     grid_path = data_dir / "local_variance" / "index.json"
     for path in (prior_dir / "setup.json", prior_dir / "samples.npz", grid_path):
