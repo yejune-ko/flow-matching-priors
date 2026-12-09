@@ -6,8 +6,9 @@
   color: var(--ink, #18232d);
 }
 .model-workbench [hidden] { display: none !important; }
-.model-toolbar, .model-chooser, .model-legend { display: flex; align-items: center; flex-wrap: wrap; }
+.model-toolbar, .model-controls, .model-chooser, .model-legend { display: flex; align-items: center; flex-wrap: wrap; }
 .model-toolbar { justify-content: space-between; gap: 1rem 1.5rem; }
+.model-controls { gap: 1rem; }
 .model-chooser { gap: .75rem; }
 .model-chooser > span { font-size: .875rem; color: var(--muted, #52606d); }
 .model-choice { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line, #d6dbe1); border-radius: 5px; background: var(--paper, #fff); }
@@ -20,12 +21,15 @@
 .model-legend .high-variance { background: var(--model-variance); }
 .model-legend .high-error { background: var(--model-error); }
 .model-legend .overlap { background: repeating-linear-gradient(135deg, transparent 0 4px, #ffffff80 4px 5px), var(--model-overlap); }
-.model-support-note { margin: 1rem 0 1.5rem; font-size: .875rem; line-height: 1.75; color: var(--muted, #52606d); word-break: keep-all; }
+.model-view-notes { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem 1.25rem; margin: 1rem 0 1.5rem; }
+.model-support-note { margin: 0; font-size: .875rem; line-height: 1.75; color: var(--muted, #52606d); word-break: keep-all; }
 .model-overlap-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; scroll-margin-top: 10rem; }
 .model-overlap-panel { margin: 0; min-width: 0; border: 1px solid var(--line, #d6dbe1); border-radius: 6px; background: var(--paper, #fff); overflow: hidden; }
 .model-overlap-panel figcaption { padding: 1.25rem 1.5rem .25rem; }
 .model-overlap-panel h3 { margin: 0; color: var(--ink, #18232d); font-size: 1.125rem; font-weight: 650; letter-spacing: -.025em; }
-.model-overlap-map { display: block; width: 100%; height: auto; aspect-ratio: 1.12; cursor: crosshair; }
+.model-map-stage { width: 100%; aspect-ratio: 1.12; }
+.model-surface-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; font-size: .8125rem; color: var(--muted, #52606d); }
+.model-surface-tools button { border: 0; border-bottom: 1px solid currentColor; padding: .25rem 0; background: none; color: var(--ink, #18232d); font: inherit; cursor: pointer; }
 .model-overlap-reading { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: .3rem 1.5rem 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line, #d6dbe1); }
 .model-overlap-reading > span { color: var(--muted, #52606d); font-size: .875rem; }
 .model-overlap-reading > output { color: var(--model-overlap); font: 500 clamp(1.8rem, 3.5vw, 2.4rem)/1 var(--mono, ui-monospace, monospace); letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
@@ -38,10 +42,11 @@
 @media (max-width: 740px) {
   .model-toolbar { gap: 1.25rem; align-items: flex-start; flex-direction: column; }
   .model-legend { gap: .6rem 1rem; font-size: .8125rem; }
-  .model-support-note { margin: .9rem 0 1.25rem; }
+  .model-view-notes { margin: .9rem 0 1.25rem; }
+  .model-controls { gap: .75rem; }
   .model-overlap-pair { grid-template-columns: 1fr; gap: 1.25rem; }
   .model-overlap-panel figcaption { padding: 1.1rem 1.2rem .15rem; }
-  .model-overlap-map { max-height: 31rem; }
+  .model-map-stage { max-height: 31rem; }
   .model-overlap-reading { margin-left: 1.2rem; margin-right: 1.2rem; }
   .model-map-note, .model-point-reading { margin-left: 1.2rem; margin-right: 1.2rem; }
   .model-map-foot { font-size: .8125rem; }

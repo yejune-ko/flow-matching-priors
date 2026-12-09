@@ -1,0 +1,9 @@
+.spatial-surface { position:relative; width:100%; aspect-ratio:1.08; isolation:isolate; min-width:0; }
+.spatial-surface > canvas { display:block; position:absolute; inset:0; width:100%; height:100%; }
+.spatial-surface > canvas[hidden] { display:none; }
+.spatial-surface .surface-back { z-index:0; pointer-events:none; }
+.spatial-surface .surface-gl, .spatial-surface .surface-software { z-index:1; pointer-events:none; }
+.spatial-surface .surface-overlay { z-index:2; cursor:crosshair; touch-action:pan-y; }
+.spatial-surface[data-view="surface"] .surface-overlay { cursor:grab; }
+.spatial-surface.is-rotating .surface-overlay { cursor:grabbing; }
+.spatial-surface .surface-overlay:focus-visible { outline:2px solid var(--gmm); outline-offset:-5px; }

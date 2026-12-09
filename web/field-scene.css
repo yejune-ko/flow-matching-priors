@@ -10,7 +10,9 @@
 .field-dot.gmm { background: var(--gmm); }
 .field-point-value { color: var(--muted); font-size: .875rem; }
 .field-point-value [data-variance] { display: inline-block; min-width: 4.5ch; margin-left: 5px; color: var(--ink); font: .875rem var(--mono, monospace); font-variant-numeric: tabular-nums; text-align: right; }
-.field-map canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; cursor: crosshair; touch-action: pan-y; }
+.field-surface { width: 100%; aspect-ratio: 1; }
+.field-surface canvas { cursor: crosshair; }
+.field-body[data-view="surface"] .field-surface .surface-overlay { cursor: grab; touch-action: none; }
 .field-map canvas:focus-visible { outline: 2px solid var(--gmm); outline-offset: 3px; }
 .field-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px 24px; padding: 18px 18px 0 31px; }
 .field-scale { display: flex; align-items: center; gap: 10px; color: var(--muted); font: .875rem var(--mono, monospace); white-space: nowrap; }
@@ -43,3 +45,61 @@
   .field-legend { gap: 10px 20px; }
   .field-vector-scale { margin-left: 0; }
 }
+
+.field-view-controls { display: flex; align-items: center; gap: 6px; margin-bottom: 24px; }
+.field-view-controls button { min-height: 40px; padding: 9px 17px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); font: 500 .875rem var(--sans, sans-serif); cursor: pointer; }
+.field-view-controls button[aria-pressed="true"] { color: #fff; border-color: var(--ink); background: var(--ink); }
+.field-view-controls button:focus-visible { outline: 2px solid var(--gmm); outline-offset: 3px; }
+.field-view-hint { margin-left: 10px; color: var(--muted); font-size: .8125rem; }
+.field-view-hint[hidden], .field-vector-scale[hidden] { display: none; }
+.field-components { margin: 0 18px 0 31px; padding-top: 3px; }
+.field-main-route-key { min-height: 18px; margin: 9px 18px 8px 31px; color: var(--muted); font-size: .75rem; line-height: 1.5; visibility: hidden; }
+.field-main-route-key.is-active { visibility: visible; }
+.field-context-title { color: var(--ink); font-size: .875rem; font-weight: 500; margin-bottom: 16px; }
+.field-context-headings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding-inline: 6px; text-align: center; }
+.field-context-headings > span { color: var(--ink); font-size: .875rem; }
+.field-context-headings small { display: block; color: var(--muted); font: .75rem var(--mono, monospace); margin-top: 4px; }
+.field-context { display: block; width: 100%; height: auto; overflow: visible; margin-top: 6px; }
+.field-mini-axis { stroke: #cdd3dd; stroke-width: .8; stroke-dasharray: 2 3; fill: none; }
+.field-mini-frame { fill: none; stroke: #e6e9ef; stroke-width: .7; }
+.field-context [data-component] { --component-color: #7b8494; }
+.field-context [data-component] ellipse { fill: none; stroke: var(--component-color); stroke-width: 1; stroke-dasharray: 2 2; opacity: .75; }
+.field-component-center { stroke: var(--component-color); stroke-width: 1.1; fill: none; }
+.field-context [data-component] text { fill: #475569; stroke: #fff; stroke-width: 2.6; paint-order: stroke; font: 600 11px var(--mono, monospace); }
+.field-context [data-component].is-active ellipse { stroke-width: 1.8; opacity: 1; }
+.field-context [data-component].is-active text { fill: var(--component-color); }
+.field-context-route path { fill: none; stroke: var(--route-color); stroke-linecap: round; stroke-linejoin: round; }
+.field-context-route circle { fill: var(--route-color); stroke: #fff; stroke-width: 1.4; }
+.field-context-route .field-context-source { fill: #fff; stroke: var(--route-color); stroke-width: 1.7; }
+.field-context-current { fill: #111; stroke: #fff; stroke-width: 2; }
+.field-stage-chevron { fill: none; stroke: #abb3bf; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.field-context-caption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: .75rem; line-height: 1.5; margin-top: 5px; }
+.field-context-caption [data-context-range] { font-family: var(--mono, monospace); }
+.field-route-heading { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: .75rem; margin-top: 14px; padding-inline: 7px; }
+.field-route-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; min-height: 77px; gap: 5px 12px; margin-top: 4px; }
+.field-route { display: grid; grid-template-columns: 18px 1fr 48px; align-items: center; gap: 7px; min-width: 0; width: 100%; min-height: 36px; padding: 7px 7px; color: var(--ink); background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; font: .8125rem var(--mono, monospace); white-space: nowrap; }
+.field-route:hover, .field-route.is-active { border-color: var(--route-color); background: color-mix(in srgb, var(--route-color) 6%, #fff); }
+.field-route:focus-visible { outline: 2px solid var(--route-color); outline-offset: 2px; }
+.field-route-swatch { display: block; position: relative; height: 3px; width: 17px; background: var(--route-color); }
+.field-route-swatch::after { content: ""; position: absolute; right: 0; top: -2px; width: 6px; height: 6px; border-top: 2px solid var(--route-color); border-right: 2px solid var(--route-color); transform: rotate(45deg); }
+.field-route-weight { color: var(--muted); font-size: .75rem; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 1050px) and (min-width: 651px) {
+  .field-components { margin-inline: 12px 6px; }
+  .field-route-list { gap: 4px; }
+  .field-route { grid-template-columns: 12px 1fr 42px; padding-inline: 3px; gap: 4px; font-size: .75rem; }
+  .field-route-swatch { width: 12px; }
+}
+@media (max-width: 1050px) {
+  .field-context [data-component] text { font-size: 16px; stroke-width: 3.4; }
+}
+@media (max-width: 650px) {
+  .field-components { margin-inline: 12px; }
+}
+@media (max-width: 430px) {
+  .field-route-list { gap: 4px; }
+  .field-route { grid-template-columns: 12px 1fr 43px; min-height: 40px; padding-inline: 3px; gap: 4px; font-size: .75rem; }
+  .field-route-swatch { width: 12px; }
+  .field-context-headings { gap: 6px; }
+}
+@media (pointer: coarse) { .field-route { min-height: 44px; } .field-route-list { min-height: 93px; } }
+@media (max-width: 650px) { .field-route-list { min-height: 0; } }

@@ -1,4 +1,4 @@
-import { COLORS } from "./theme.js?v=spatial-overlap-1";
+import { COLORS } from "./theme.js?v=surface-context-1";
 const { gaussian: GRAPHITE, gmm: OLIVE, ink: INK, paper: PAPER } = COLORS;
 const MONO = '"SFMono-Regular", Consolas, monospace';
 const contoursByField = new WeakMap();

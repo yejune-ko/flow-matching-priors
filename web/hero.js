@@ -1,4 +1,4 @@
-import { COLORS } from "./theme.js?v=spatial-overlap-1";
+import { COLORS } from "./theme.js?v=surface-context-1";
 
 // Actual saved endpoint samples, projected into three 2D time slices.
 // Connecting segments depict the same independent linear interpolation as the first experiment.

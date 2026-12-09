@@ -1,5 +1,5 @@
-import { COLORS } from "./theme.js?v=spatial-overlap-1";
-import { scatter } from "./plots.js?v=spatial-overlap-1";
+import { COLORS } from "./theme.js?v=surface-context-1";
+import { scatter } from "./plots.js?v=surface-context-1";
 
 // Independent Gaussian mixture interpolation on the experiment grid.
 const contourCache = new WeakMap();
